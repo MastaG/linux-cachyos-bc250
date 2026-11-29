@@ -1,8 +1,8 @@
 # Protonfixes regression inputs
 
-`ge-proton11-14-upscalers.py` is the complete unmodified upscaler module from
-[GE-Proton11-14](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-14) (GE-Proton11-13 ships the same file).
-Its SHA256 is `9d27f3b6e8c0632a7e450cb6440e76699d3bf6a87179151482ff176057d35d98`.
+`ge-proton11-15-upscalers.py` is the complete unmodified upscaler module from
+[GE-Proton11-15](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-15).
+Its SHA256 is `b385ac8499da5978a744a217b16773a1a05f9f5710d698aa01b0139f60cf5405`.
 
 `cachyos-native-upscalers.py` is the complete unmodified `upscalers.py` of
 CachyOS's protonfixes submodule at `8dadc914d8f1` (umu-protonfixes by
