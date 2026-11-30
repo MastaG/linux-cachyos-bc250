@@ -64,10 +64,10 @@ upstream's sdot_4x8_iadd lowering unchanged.
  4 files changed, 207 insertions(+), 6 deletions(-)
 
 diff --git a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
-index c46781fc887..fcb294419da 100644
+index f52c723a8e1..6b27d3f2919 100644
 --- a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
 +++ b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
-@@ -1812,6 +1812,7 @@ visit_alu_instr(isel_context* ctx, nir_alu_instr* instr)
+@@ -1824,6 +1824,7 @@ visit_alu_instr(isel_context* ctx, nir_alu_instr* instr)
        }
        break;
     }
@@ -75,7 +75,7 @@ index c46781fc887..fcb294419da 100644
     case nir_op_imul24_relaxed: {
        if (dst.regClass() == s1) {
           emit_sop2_instruction(ctx, instr, aco_opcode::s_mul_i32, dst, false, 0x3);
-@@ -1822,6 +1823,22 @@ visit_alu_instr(isel_context* ctx, nir_alu_instr* instr)
+@@ -1834,6 +1835,22 @@ visit_alu_instr(isel_context* ctx, nir_alu_instr* instr)
        }
        break;
     }
@@ -99,7 +99,7 @@ index c46781fc887..fcb294419da 100644
        if (dst.regClass() == s1) {
           Operand op1(get_alu_src(ctx, instr->src[0]));
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 0e492d96d8d..bebc6afe45f 100644
+index 97aa2616f1d..fdd2d6ef465 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -64,6 +64,8 @@ get_nir_options_for_stage(struct radv_compiler_info *compiler_info, mesa_shader_
@@ -233,7 +233,7 @@ index 0e492d96d8d..bebc6afe45f 100644
  void
  radv_optimize_nir(struct nir_shader *shader, bool optimize_conservatively)
  {
-@@ -810,7 +927,23 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -809,7 +926,23 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
        NIR_PASS(_, nir, nir_opt_find_array_copies);
        NIR_PASS(_, nir, nir_lower_vars_to_ssa);
  
@@ -259,10 +259,10 @@ index 0e492d96d8d..bebc6afe45f 100644
        NIR_PASS(_, nir, nir_opt_scalar_array_vars_to_vec, nir_var_function_temp | nir_var_mem_shared);
  
 diff --git a/src/compiler/nir/nir_opt_algebraic.py b/src/compiler/nir/nir_opt_algebraic.py
-index b3313a75c91..5241417a1d8 100644
+index 62f0b7289fa..192f6e04d90 100644
 --- a/src/compiler/nir/nir_opt_algebraic.py
 +++ b/src/compiler/nir/nir_opt_algebraic.py
-@@ -462,10 +462,47 @@ for sz in (16, 32, 64):
+@@ -461,10 +461,47 @@ optimizations += [
  
  # Shorthand for the expansion of just the dot product part of the [iu]dp4a
  # instructions.
@@ -314,7 +314,7 @@ index b3313a75c91..5241417a1d8 100644
  udot_4x8_a_b = ('iadd', ('iadd', ('umul24_relaxed', ('extract_u8', a, 0), ('extract_u8', b, 0)),
                                   ('umul24_relaxed', ('extract_u8', a, 1), ('extract_u8', b, 1))),
                          ('iadd', ('umul24_relaxed', ('extract_u8', a, 2), ('extract_u8', b, 2)),
-@@ -480,7 +517,17 @@ udot_2x16_a_b = ('iadd', ('umul24_relaxed', ('extract_u16', a, 0), ('extract_u16
+@@ -479,7 +516,17 @@ udot_2x16_a_b = ('iadd', ('umul24_relaxed', ('extract_u16', a, 0), ('extract_u16
                           ('umul24_relaxed', ('extract_u16', a, 1), ('extract_u16', b, 1)))
  
  optimizations.extend([
@@ -349,5 +349,5 @@ index 944f3793493..b6c3770e4d9 100644
     bool has_udot_4x8;
  
 -- 
-2.56.0
+2.56.1
 
