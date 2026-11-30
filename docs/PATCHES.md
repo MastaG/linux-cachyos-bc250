@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-one BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-one patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-two BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-two patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -91,6 +91,7 @@ The stable and BORE kernels carry these thirty-one BC-250 patches in `patches/li
 0029-bc250-cc-wgp-mask.patch
 0030-amdgpu-vm-update-ctx.patch
 0031-amdgpu-vm-explicit-sync-prt-unmaps.patch
+0032-bc250-gem-va-defer-tlb-flush.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -129,6 +130,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0029-bc250-cc-wgp-mask.patch
 0030-amdgpu-vm-update-ctx.patch
 0031-amdgpu-vm-explicit-sync-prt-unmaps.patch
+0032-bc250-gem-va-defer-tlb-flush.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -141,6 +143,21 @@ updates with explicit sync" in a game's log): without it a remap waits for all
 of the title's GPU work and the page-table updates behind it queue up, which
 shows as stutter while a title streams. Nothing changes for programs that don't
 pass the flag. The series' third patch, a KMS minor bump to 3.65, is left out.
+
+`bc250-gem-va-defer-tlb-flush.patch` adds `AMDGPU_VM_BC250_DEFER_TLB_FLUSH`
+(bit 15) to `DRM_IOCTL_AMDGPU_GEM_VA`. Ours, not upstream. A GEM_VA with the
+flag skips its TLB flush, unless its update freed page tables, and the VM owes
+one; the next update of the VM without the flag pays it (a GEM_VA, a CS, a KFD
+map), and closing a GEM object settles it. KytyPS5-Native uses it with
+`KYTY_NATIVE_GPU_VA_BATCH=1` to give a batch of sparse-tile commits one flush
+instead of one each (a camera pan in a streaming title did ~280 per frame).
+Programs that don't pass the flag see no change. `amdgpu.bc250_va_defer_tlb_flush`
+(default 1, writable at runtime) is the off switch, and the file
+`/sys/module/amdgpu/parameters/bc250_va_defer_tlb_flush` is how userspace learns
+the kernel has the flag. Ran on board1 (7.4-rc4) over ~350,000 deferred updates
+without GPU faults; it cut those flushes by 90% but did not change frame times,
+so KytyPS5-Native keeps it opt-in. The 7.3 version fences the closed BO with the
+owed flush (7.3 has no `last_tlb_inv`).
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 

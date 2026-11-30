@@ -533,6 +533,9 @@ class KernelPatchSetTests(unittest.TestCase):
             "7.4 adds update-context callers 7.3 does not have (amdgpu_ualink.c, "
             "the amdgpu_gem.c evf error path) and a TLB invalidation fence in "
             "amdgpu_gem_va_update_vm",
+        "bc250-gem-va-defer-tlb-flush.patch":
+            "7.3's amdgpu_vm_tlb_flush takes a fence pointer and has no last_tlb_inv, so "
+            "there the settle helper returns its flush fence and GEM close fences the BO with it",
     }
 
     @staticmethod

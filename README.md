@@ -935,6 +935,10 @@ Each of these is genuinely optional; the defaults are fine.
 - **[GPU telemetry cache](docs/PATCHES.md#gpu-telemetry-cache-tunables)** — tunables for
   how often SMU metrics are polled.
 - **[ROCm / KFD](docs/ROCM.md)** — experimental compute support.
+- **[Deferred TLB flush](docs/PATCHES.md)** (`bc250-gem-va-defer-tlb-flush.patch`) —
+  only used when a program asks for it (KytyPS5-Native with
+  `KYTY_NATIVE_GPU_VA_BATCH=1`); `amdgpu.bc250_va_defer_tlb_flush=0` makes the
+  kernel ignore the request.
 
 ## Optional AMDGPU scheduler tuning
 

@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MastaG <mastag@gmail.com>
+Date: Mon, 30 Nov 2026 13:30:00 +0100
+Subject: [PATCH] drm/amdgpu: BC-250 GEM_VA flag to defer the TLB flush
+
+Every GEM_VA that unmaps or replaces a mapping flushes the TLB (on a KFD
+VM a PASID flush through 0006's MMIO path), and the next CS sees a new
+tlb_seq and flushes its VMID with a pipeline sync. KytyPS5-Native commits
+and releases sparse texture tiles one GEM_VA each: during a camera pan in
+a streaming open-world title that is ~280 TLB flushes and ~30 gfx VM
+flushes per frame.
+
+AMDGPU_VM_BC250_DEFER_TLB_FLUSH (bit 15) lets userspace batch them: a
+GEM_VA with the flag skips its flush, unless its update freed page tables,
+and the VM owes one (vm->bc250_flush_owed). The next locked update of the
+VM without the flag pays it: a GEM_VA, a CS, a KFD map. Closing a GEM
+object settles it too, and on 7.3 the BO is fenced with that flush, so no
+TLB entry outlives the memory it points to. Unlocked (MMU notifier)
+updates never defer. Userspace that never sets the flag sees no change.
+
+amdgpu.bc250_va_defer_tlb_flush (default 1, writable) is both the switch
+(0: the flag is accepted and ignored) and the marker userspace reads to
+learn the kernel has the flag: KytyPS5-Native only sends it when
+/sys/module/amdgpu/parameters/bc250_va_defer_tlb_flush reads 1, opt-in
+with KYTY_NATIVE_GPU_VA_BATCH=1.
+
+Tested on a BC-250 (7.4-rc4): with batching on, 90% fewer TLB flushes
+in pan frames, no GPU faults or hangs over ~350,000 deferred updates.
+Frame times did not improve (the pan frames are slow for other reasons),
+so it stays opt-in in userspace.
+---
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
+index b4e61b1..0252a57 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
+@@ -379,6 +379,8 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
+ 	if (unlikely(r < 0) && !drm_dev_is_unplugged(adev_to_drm(adev)))
+ 		dev_err(adev->dev, "failed to clear page "
+ 			"tables on GEM object close (%ld)\n", r);
++	/* The BO's pages may go: no TLB entry a deferred flush left may outlive it. */
++	amdgpu_vm_bc250_settle(adev, vm);
+ 	if (r || !fence)
+ 		goto out_tlb;
+ 
+@@ -874,6 +876,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+ 	return fence;
+ }
+ 
++/* BC-250: AMDGPU_VM_BC250_DEFER_TLB_FLUSH is honoured (1) or ignored, every update
++ * flushing as before (0). Userspace reads the file to learn the flag exists. */
++static int amdgpu_bc250_va_defer_tlb_flush = 1;
++module_param_named(bc250_va_defer_tlb_flush, amdgpu_bc250_va_defer_tlb_flush, int, 0644);
++MODULE_PARM_DESC(bc250_va_defer_tlb_flush,
++		 "BC-250: honour AMDGPU_VM_BC250_DEFER_TLB_FLUSH on GEM_VA (1 = yes, default; 0 = flush every update)");
++
+ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+ 			  struct drm_file *filp)
+ {
+@@ -881,9 +890,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+ 		AMDGPU_VM_EXPLICIT_SYNC | AMDGPU_VM_DELAY_UPDATE |
+ 		AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE |
+ 		AMDGPU_VM_PAGE_EXECUTABLE | AMDGPU_VM_MTYPE_MASK |
+-		AMDGPU_VM_PAGE_NOALLOC;
++		AMDGPU_VM_PAGE_NOALLOC | AMDGPU_VM_BC250_DEFER_TLB_FLUSH;
+ 	const uint32_t prt_flags = AMDGPU_VM_EXPLICIT_SYNC |
+-				   AMDGPU_VM_DELAY_UPDATE | AMDGPU_VM_PAGE_PRT;
++				   AMDGPU_VM_DELAY_UPDATE | AMDGPU_VM_PAGE_PRT |
++				   AMDGPU_VM_BC250_DEFER_TLB_FLUSH;
+ 
+ 	struct drm_amdgpu_gem_va *args = data;
+ 	struct drm_gem_object *gobj;
+@@ -1020,6 +1030,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+ 	if (r)
+ 		goto error;
+ 
++	fpriv->vm.bc250_defer_flush =
++		READ_ONCE(amdgpu_bc250_va_defer_tlb_flush) &&
++		!!(args->flags & AMDGPU_VM_BC250_DEFER_TLB_FLUSH);
++
+ 	switch (args->operation) {
+ 	case AMDGPU_VA_OP_MAP:
+ 		r = amdgpu_vm_bo_map(&update_ctx, bo_va, args->va_address,
+@@ -1074,6 +1088,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+ 	}
+ 
+ error:
++	fpriv->vm.bc250_defer_flush = false;
+ 	dma_fence_chain_free(timeline_chain);
+ 	if (timeline_syncobj)
+ 		drm_syncobj_put(timeline_syncobj);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+index d7596c4..1c699fb 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+@@ -1173,6 +1173,35 @@ amdgpu_vm_tlb_flush(struct amdgpu_vm_update_params *params,
+ 	}
+ }
+ 
++/**
++ * amdgpu_vm_bc250_settle - perform a TLB flush a deferring GEM_VA skipped
++ *
++ * @adev: amdgpu_device pointer
++ * @vm: the VM, root PD reserved
++ *
++ * For paths that free or release memory without updating page tables.
++ */
++void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm)
++{
++	struct amdgpu_vm_update_params params;
++	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
++
++	if (!vm->bc250_flush_owed)
++		return;
++
++	tlb_cb = kmalloc_obj(*tlb_cb);
++	if (!tlb_cb) {
++		/* No fence: at least make every later CS flush its VMID. */
++		atomic64_inc(&vm->tlb_seq);
++		return;
++	}
++	memset(&params, 0, sizeof(params));
++	params.adev = adev;
++	params.vm = vm;
++	vm->bc250_flush_owed = false;
++	amdgpu_vm_tlb_flush(&params, vm->last_update, tlb_cb);
++}
++
+ /**
+  * amdgpu_vm_update_range - update a range in the vm page table
+  *
+@@ -1313,11 +1342,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+ 		start = tmp;
+ 	}
+ 
++	/* BC-250: a deferring GEM_VA skips the flush unless page tables are
++	 * freed by it; any other locked update pays the flush owed. */
++	if (!unlocked) {
++		if (params.needs_flush && vm->bc250_defer_flush &&
++		    list_empty(&params.tlb_flush_waitlist)) {
++			params.needs_flush = false;
++			vm->bc250_flush_owed = true;
++		} else if (vm->bc250_flush_owed && !vm->bc250_defer_flush) {
++			params.needs_flush = true;
++		}
++	}
++
+ 	r = vm->update_funcs->commit(&params, fence);
+ 	if (r)
+ 		goto error_free;
+ 
+ 	if (params.needs_flush) {
++		if (!unlocked)
++			vm->bc250_flush_owed = false;
+ 		amdgpu_vm_tlb_flush(&params, *fence, tlb_cb);
+ 		tlb_cb = NULL;
+ 	}
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
+index d37bd60..2d0210e 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
+@@ -409,6 +409,12 @@ struct amdgpu_vm {
+ 	/* Flag to indicate if VM needs a TLB fence (KFD or KGD) */
+ 	bool			need_tlb_fence;
+ 
++	/* BC-250: set by a GEM_VA with AMDGPU_VM_BC250_DEFER_TLB_FLUSH for its
++	 * own locked updates; flush_owed records a TLB flush that was skipped.
++	 * Both only change under the root PD reservation. */
++	bool			bc250_defer_flush;
++	bool			bc250_flush_owed;
++
+ 	/* Memory partition number, -1 means any partition */
+ 	int8_t			mem_id;
+ 
+@@ -487,6 +493,7 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+ 		     bool *emit_gds_needed);
+ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
+ 			  struct amdgpu_vm *vm, bool immediate);
++void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm);
+ int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
+ 			  struct dma_fence **fence);
+ int amdgpu_vm_delayed_free(struct amdgpu_device *adev, struct amdgpu_vm *vm);
+diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
+index 372b185..a981c78 100644
+--- a/include/uapi/drm/amdgpu_drm.h
++++ b/include/uapi/drm/amdgpu_drm.h
+@@ -917,6 +917,9 @@ struct drm_amdgpu_gem_list_handles_entry {
+ #define AMDGPU_VM_PAGE_NOALLOC		(1 << 9)
+ /* Bypass implicit synchronization for VM updates*/
+ #define AMDGPU_VM_EXPLICIT_SYNC		(1 << 10)
++/* BC-250: skip this update's TLB flush; the next update of the VM without the
++ * flag (or a CS, KFD map or BO close) performs the one flush owed. */
++#define AMDGPU_VM_BC250_DEFER_TLB_FLUSH	(1 << 15)
+ 
+ struct drm_amdgpu_gem_va {
+ 	/** GEM object handle */
