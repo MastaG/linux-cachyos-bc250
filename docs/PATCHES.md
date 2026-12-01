@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-three BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-three patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-four BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-four patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -93,6 +93,7 @@ The stable and BORE kernels carry these thirty-three BC-250 patches in `patches/
 0031-amdgpu-vm-explicit-sync-prt-unmaps.patch
 0032-bc250-gem-va-defer-tlb-flush.patch
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
+0034-bc250-gem-fault-prefault.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -133,6 +134,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0031-amdgpu-vm-explicit-sync-prt-unmaps.patch
 0032-bc250-gem-va-defer-tlb-flush.patch
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
+0034-bc250-gem-fault-prefault.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -174,6 +176,15 @@ before rc5, and fixes the leak where it is: an invalids-list mapping gets its
 PTEs cleared like a valid one when it is unmapped or its BO is deleted. 7.3
 still has the clamp, so the stable patch only adds the clearing; if
 8b899b15cb3f reaches 7.3.y it stops applying and needs the RC version.
+
+`bc250-gem-fault-prefault.patch` makes one CPU fault on a GEM mapping map up
+to 512 pages (2 MiB) instead of TTM's 16. Ours, not upstream. Each fault takes
+the BO's reservation, which an always-valid BO shares with the VM root that
+every CS and GEM_VA holds, so a title that streams into freshly mapped memory
+(KytyPS5-Native remaps its views while streaming) retries faults behind
+submissions. `amdgpu.bc250_fault_prefault` (1-512, default 512, writable at
+runtime) sets it; 16 gives TTM's behaviour back. Blind A/B on board1 (7.4-rc5):
+2.9x fewer page faults, 2.4x fewer retried ones and half the frames over 40 ms.
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 
