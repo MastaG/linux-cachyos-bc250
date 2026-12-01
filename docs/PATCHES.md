@@ -176,6 +176,10 @@ before rc5, and fixes the leak where it is: an invalids-list mapping gets its
 PTEs cleared like a valid one when it is unmapped or its BO is deleted. 7.3
 still has the clamp, so the stable patch only adds the clearing; if
 8b899b15cb3f reaches 7.3.y it stops applying and needs the RC version.
+`amdgpu.bc250_prt_remainder` (read-only, `Y`) tells userspace about it:
+KytyPS5-Native reads it and stops pre-splitting PRT mappings around a
+replacement, one GEM_VA less per streamed map (31% less GPU bind time per map
+on board1).
 
 `bc250-gem-fault-prefault.patch` makes one CPU fault on a GEM mapping map up
 to 512 pages (2 MiB) instead of TTM's 16. Ours, not upstream. Each fault takes
