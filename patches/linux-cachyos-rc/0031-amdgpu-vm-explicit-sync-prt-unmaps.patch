@@ -32,10 +32,10 @@ the flag with an AMDGPU_VA_OP_CLEAR, and the minor number is upstream's.
  4 files changed, 53 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 4d27cd24f146..b4e61b11bf6a 100644
+index 6607989bf..0edcde337 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -877,12 +877,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+@@ -885,12 +885,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
@@ -52,7 +52,7 @@ index 4d27cd24f146..b4e61b11bf6a 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -966,6 +967,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -974,6 +975,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  		goto error_put_gobj;
  
  	amdgpu_vm_update_ctx_init(&update_ctx, adev, &fpriv->vm);
@@ -61,7 +61,7 @@ index 4d27cd24f146..b4e61b11bf6a 100644
  	/* Add input syncobj fences (if any) for synchronization. */
  	r = amdgpu_gem_add_input_fence(filp, &update_ctx,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 0f49f1438142..d7596c4eb59e 100644
+index 9f75e472a..cca9d2a5e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 @@ -402,6 +402,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
@@ -118,7 +118,7 @@ index 0f49f1438142..d7596c4eb59e 100644
  	if (r)
  		return r;
  
-@@ -2071,7 +2104,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2076,7 +2109,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
  	if (valid)
@@ -127,7 +127,7 @@ index 0f49f1438142..d7596c4eb59e 100644
  	else
  		amdgpu_vm_free_mapping(ctx->adev, vm, mapping,
  				       bo_va->last_pt_update);
-@@ -2095,6 +2128,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2100,6 +2133,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  				uint64_t saddr, uint64_t size)
  {
  	struct amdgpu_bo_va_mapping *before, *after, *tmp, *next;
@@ -135,10 +135,10 @@ index 0f49f1438142..d7596c4eb59e 100644
  	LIST_HEAD(removed);
  	uint64_t eaddr;
  	int r;
-@@ -2159,8 +2193,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
- 		if (tmp->last > eaddr)
- 		    tmp->last = eaddr;
- 
+@@ -2158,8 +2192,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+ 	list_for_each_entry_safe(tmp, next, &removed, list) {
+ 		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
+ 		list_del(&tmp->list);
 +		bo_va = tmp->bo_va;
  		tmp->bo_va = NULL;
 -		list_add(&tmp->list, &ctx->freed);
@@ -146,7 +146,7 @@ index 0f49f1438142..d7596c4eb59e 100644
  		trace_amdgpu_vm_bo_unmap(NULL, tmp);
  	}
  
-@@ -2289,9 +2324,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2288,9 +2323,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(mapping, next, &bo_va->valids, list) {
  		list_del(&mapping->list);
  		amdgpu_vm_it_remove(mapping, &vm->va);
@@ -159,7 +159,7 @@ index 0f49f1438142..d7596c4eb59e 100644
  	list_for_each_entry_safe(mapping, next, &bo_va->invalids, list) {
  		list_del(&mapping->list);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index bc6a4f5b00a6..d37bd60deb6f 100644
+index bc6a4f5b0..d37bd60de 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 @@ -295,6 +295,8 @@ struct amdgpu_vm_update_ctx {
@@ -182,7 +182,7 @@ index bc6a4f5b00a6..d37bd60deb6f 100644
  
  /**
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 29009f6aabde..372b18581670 100644
+index 29009f6aa..372b18581 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
 @@ -915,6 +915,8 @@ struct drm_amdgpu_gem_list_handles_entry {
