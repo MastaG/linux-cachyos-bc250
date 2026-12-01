@@ -536,6 +536,9 @@ class KernelPatchSetTests(unittest.TestCase):
         "bc250-gem-va-defer-tlb-flush.patch":
             "7.3's amdgpu_vm_tlb_flush takes a fence pointer and has no last_tlb_inv, so "
             "there the settle helper returns its flush fence and GEM close fences the BO with it",
+        "amdgpu-vm-keep-partial-unmap-remainders.patch":
+            "7.4-rc5 dropped the partial-unmap clamp (upstream 8b899b15cb3f), so the RC patch "
+            "adds it back; 7.3 still has it and the stable patch only re-indents it",
     }
 
     @staticmethod
