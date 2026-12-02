@@ -12,9 +12,12 @@ and every fresh view is filled in 64 KiB steps, each one a fault.
 
 amdgpu.bc250_fault_prefault (1-512, writable at runtime) sets the number
 of pages one fault maps. At 512 a 2 MiB piece, larger than nearly every
-streamed view, is mapped by its first fault. The default stays TTM's 16:
-at 512 the same title crashed on corrupt guest data in about half of its
-starts (0 of 6 at 16), so 512 is for testing until that is understood.
+streamed view, is mapped by its first fault. The default is 511: at 512
+the same title crashed in about half of its starts, and only when one
+fault filled all 512 entries of a page table (0 of 18 starts at 32-511,
+0 of 4 at 512 with the last entry of each table left to a later fault).
+511 keeps nearly all of the gain and never fills a table in one fault;
+the cause of the 512 crash is still open.
 
 Tested on a BC-250 (7.4-rc5, blind A/B in a streaming open-world
 title): 512 against 16 had 2.9x fewer page faults, 2.4x fewer retried
@@ -24,7 +27,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgp
 index 2f881da9b..da56fa903 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -119,6 +119,20 @@ amdgpu_gem_update_timeline_node(struct drm_file *filp,
+@@ -119,6 +119,21 @@ amdgpu_gem_update_timeline_node(struct drm_file *filp,
  	return 0;
  }
  
@@ -34,18 +37,19 @@ index 2f881da9b..da56fa903 100644
 + * always-valid BO shares the VM root's, which each CS and GEM_VA holds, so a
 + * title streaming into freshly mapped memory (KytyPS5-Native remaps its views
 + * while streaming) retries its faults behind those. 512 maps a 2 MiB piece per
-+ * fault, but crashed a title on stale data in tests, so the default stays 16.
++ * fault, but crashed a title whenever one fault filled a whole page table;
++ * 511 never does and keeps nearly all of the gain, so it is the default.
 + * Runtime: /sys/module/amdgpu/parameters/bc250_fault_prefault.
 + */
-+static unsigned int amdgpu_bc250_fault_prefault = TTM_BO_VM_NUM_PREFAULT;
++static unsigned int amdgpu_bc250_fault_prefault = 511;
 +module_param_named(bc250_fault_prefault, amdgpu_bc250_fault_prefault, uint, 0644);
 +MODULE_PARM_DESC(bc250_fault_prefault,
-+		 "Pages one CPU fault on a GEM mapping maps (1-512, default 16 = TTM's; 512 maps 2 MiB, experimental)");
++		 "Pages one CPU fault on a GEM mapping maps (1-512, default 511; TTM's is 16; 512 crashed a title)");
 +
  static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
  {
  	struct ttm_buffer_object *bo = vmf->vma->vm_private_data;
-@@ -140,7 +154,7 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
+@@ -140,7 +155,7 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
  		}
  
  		ret = ttm_bo_vm_fault_reserved(vmf, vmf->vma->vm_page_prot,

@@ -183,14 +183,15 @@ on board1).
 
 `bc250-gem-fault-prefault.patch` adds `amdgpu.bc250_fault_prefault` (1-512,
 writable at runtime): how many pages one CPU fault on a GEM mapping maps. Ours,
-not upstream. **The default stays TTM's 16.** Each fault takes the BO's
+not upstream. **The default is 511** (TTM's own is 16). Each fault takes the BO's
 reservation, which an always-valid BO shares with the VM root that every CS and
 GEM_VA holds, so a title that streams into freshly mapped memory
 (KytyPS5-Native remaps its views while streaming) retries faults behind
 submissions. 512 (2 MiB per fault) cut those faults 2.5-3x and halved the frames
-over 40 ms in a blind A/B on board1 (7.4-rc5), but the same title then crashed on
-corrupt guest data in about half of its starts (0 of 6 at 16). Until that is
-understood, 512 is for testing only.
+over 40 ms in a blind A/B on board1 (7.4-rc5), but the same title then crashed in
+about half of its starts, only when one fault filled all 512 entries of a page
+table (0 of 18 starts at 32-511). 511 never fills a table in one fault and keeps
+nearly all of the gain; the cause of the 512 crash is still open.
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 
