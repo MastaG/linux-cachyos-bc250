@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-four BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-four patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-five patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -94,6 +94,7 @@ The stable and BORE kernels carry these thirty-four BC-250 patches in `patches/l
 0032-bc250-gem-va-defer-tlb-flush.patch
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
 0034-bc250-gem-fault-prefault.patch
+0035-amdgpu-vm-clear-freed-runs.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -135,6 +136,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0032-bc250-gem-va-defer-tlb-flush.patch
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
 0034-bc250-gem-fault-prefault.patch
+0035-amdgpu-vm-clear-freed-runs.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -191,6 +193,14 @@ submissions. 512 (2 MiB per fault) cut those faults 2.5-3x and halved the frames
 over 40 ms in a blind A/B on board1 (7.4-rc5), but the same title then crashed on
 corrupt guest data in about half of its starts, and at 511 in 3 of 5 (0 of 5 at
 16). Until that is understood, values above 16 are for testing only.
+
+`amdgpu-vm-clear-freed-runs.patch` clears each run of adjacent freed GPU
+mappings with one page-table update instead of one per mapping. Ours, not
+upstream. A GEM_VA that replaces a range holding tens of thousands of small
+mappings (KytyPS5-Native unmapping a large guest region during a loading screen)
+otherwise builds one SDMA job, IB and TLB fence per mapping, runs the IB pool
+dry and takes about a second. With the emulator unmapping such a region in one
+call, that drops to ~120 ms on board1.
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 
