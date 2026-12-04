@@ -943,6 +943,10 @@ Each of these is genuinely optional; the defaults are fine.
   used when a program asks for it (KytyPS5-Native with
   `KYTY_NATIVE_GPU_STREAM_LIVE_FLUSH`); `amdgpu.bc250_vm_flush=0` makes the kernel
   refuse it, `=1` keeps the TLB invalidation without marking the VMID up to date.
+- **[2 MiB CPU mappings of GPU memory](docs/PATCHES.md)** (`bc250-gem-huge-fault.patch`) —
+  **off by default, experimental**; `amdgpu.bc250_huge_fault=1` maps GEM buffers
+  to the CPU with 2 MiB pages where it can, which cut page walks and frame time
+  in a CPU-bound KytyPS5-Native title.
 
 ## Optional AMDGPU scheduler tuning
 

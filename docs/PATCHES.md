@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-six patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-seven BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-seven patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -96,6 +96,7 @@ The stable and BORE kernels carry these thirty-six BC-250 patches in `patches/li
 0034-bc250-gem-fault-prefault.patch
 0035-amdgpu-vm-clear-freed-runs.patch
 0036-bc250-vm-live-flush.patch
+0037-bc250-gem-huge-fault.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -139,6 +140,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0034-bc250-gem-fault-prefault.patch
 0035-amdgpu-vm-clear-freed-runs.patch
 0036-bc250-vm-live-flush.patch
+0037-bc250-gem-huge-fault.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -221,6 +223,24 @@ issues the op is affected. On board1 (7.4-rc5), in a streaming title's dense
 part: from 40-55 GPU jobs a frame to about 1, frames of 40 ms or more 12% -> 5%.
 `bc250_vm_flush_stats` counts calls, waits, timeouts and credits. The 7.3
 version is the same against 7.3's VMID manager.
+
+`bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
+page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
+and experimental** (one report of a crash with it on, on 7.4-rc5):
+`amdgpu.bc250_huge_fault=1`, on the kernel command line or at runtime in
+`/sys/module/amdgpu/parameters/`, turns it on for new CPU faults. Under
+KytyPS5-Native a title's guest memory is GEM buffers, and with 4 KiB entries a
+streaming title's loads into it miss the CPU's L2 TLB often enough to matter (~4%
+of them, each ~230 cycles slower in IBS sampling). The handler maps a whole 2 MiB
+when that range lies in the mapping and the buffer, the buffer is cached system
+memory, populated and idle, and its 512 pages there are physically contiguous and
+aligned (TTM's pool hands out such chunks). Anything else, including a buffer
+that is reserved at that moment, falls back to the normal 4 KiB path; it never
+waits. On 7.3.7 in a dense, CPU-bound scene: data page walks ~27M/s -> ~10M/s,
+guest frames 0.3-0.8 ms faster. `bc250_huge_fault_hits`, `_misses` and `_why`
+count what it did; writing 1 to `bc250_huge_zap` drops all GEM CPU mappings so
+they refault (for an on/off comparison in one session). The 7.4 version also
+holds a runtime-PM reference around the 2 MiB fault, as 7.4's 4 KiB fault does.
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 
