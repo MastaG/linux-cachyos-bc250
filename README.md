@@ -939,6 +939,10 @@ Each of these is genuinely optional; the defaults are fine.
   only used when a program asks for it (KytyPS5-Native with
   `KYTY_NATIVE_GPU_VA_BATCH=1`); `amdgpu.bc250_va_defer_tlb_flush=0` makes the
   kernel ignore the request.
+- **[Live VM flush](docs/PATCHES.md)** (`bc250-vm-live-flush.patch`) — only
+  used when a program asks for it (KytyPS5-Native with
+  `KYTY_NATIVE_GPU_STREAM_LIVE_FLUSH`); `amdgpu.bc250_vm_flush=0` makes the kernel
+  refuse it, `=1` keeps the TLB invalidation without marking the VMID up to date.
 
 ## Optional AMDGPU scheduler tuning
 

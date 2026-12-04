@@ -539,6 +539,9 @@ class KernelPatchSetTests(unittest.TestCase):
         "amdgpu-vm-keep-partial-unmap-remainders.patch":
             "7.4-rc5 dropped the partial-unmap clamp (upstream 8b899b15cb3f), so the RC patch "
             "adds it back; 7.3 still has it and the stable patch only re-indents it",
+        "bc250-vm-live-flush.patch":
+            "7.3's VMID manager is struct amdgpu_vmid_mgr walked by num_ids (7.4: amdgpu_kq_vmid_mgr "
+            "with a vmid_mask), and 7.3's VM fini puts last_tlb_flush (7.4: last_seq_flush, last_tlb_inv)",
     }
 
     @staticmethod

@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-five patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-six patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -95,6 +95,7 @@ The stable and BORE kernels carry these thirty-five BC-250 patches in `patches/l
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
 0034-bc250-gem-fault-prefault.patch
 0035-amdgpu-vm-clear-freed-runs.patch
+0036-bc250-vm-live-flush.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -137,6 +138,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0033-amdgpu-vm-keep-partial-unmap-remainders.patch
 0034-bc250-gem-fault-prefault.patch
 0035-amdgpu-vm-clear-freed-runs.patch
+0036-bc250-vm-live-flush.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -201,6 +203,24 @@ mappings (KytyPS5-Native unmapping a large guest region during a loading screen)
 otherwise builds one SDMA job, IB and TLB fence per mapping, runs the IB pool
 dry and takes about a second. With the emulator unmapping such a region in one
 call, that drops to ~120 ms on board1.
+
+`bc250-vm-live-flush.patch` adds `AMDGPU_VM_OP_BC250_FLUSH` to
+`DRM_IOCTL_AMDGPU_VM`. Ours, not upstream. A job takes its VM's page-table
+updates in through the VM flush in front of it, so GPU work that is already
+running keeps translating with what its TLBs hold. KytyPS5-Native runs a title's
+command buffer as one job whose IB chain grows while the GPU runs it, and a
+page-table update had to end that chain: in a streaming title the rest of the
+command buffer then went as dozens of small jobs a frame, each with a GPU drain,
+a VM flush and a full register reload. With the op the emulator asks the kernel
+to wait for the VM's page-table updates in flight (never for its jobs) and to
+invalidate, through MMIO, the TLBs of the VMIDs the VM holds, and the chain goes
+on. `amdgpu.bc250_vm_flush` (writable at runtime): 0 refuses the op, 1
+invalidates, 2 (default) also marks those VMIDs up to date, so the VM's next job
+starts without its own VM flush and the drain before it. Only a process that
+issues the op is affected. On board1 (7.4-rc5), in a streaming title's dense
+part: from 40-55 GPU jobs a frame to about 1, frames of 40 ms or more 12% -> 5%.
+`bc250_vm_flush_stats` counts calls, waits, timeouts and credits. The 7.3
+version is the same against 7.3's VMID manager.
 
 `dcn201-hdmi21-pcon.patch` and `dcn201-enable-dsc.patch` are the DCN201 display patches described in [4K120 4:4:4 through an HDMI 2.1 PCON](#4k120-444-through-an-hdmi-21-pcon) below. **On by default**; `amdgpu.bc250_hdmi21=0` gives an unpatched kernel back.
 
