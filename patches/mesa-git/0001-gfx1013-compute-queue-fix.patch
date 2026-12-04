@@ -10,7 +10,7 @@ Expose the GFX1013 ACE compute queue when paired with the BC-250 kernel fixes an
  1 file changed, 5 insertions(+), 6 deletions(-)
 
 diff --git a/src/amd/common/ac_gpu_info.c b/src/amd/common/ac_gpu_info.c
-index 3051b9a9858..80b20c849c6 100644
+index d10712c4df1..068d64935f4 100644
 --- a/src/amd/common/ac_gpu_info.c
 +++ b/src/amd/common/ac_gpu_info.c
 @@ -507,11 +507,9 @@ ac_fill_hw_ip_info(struct radeon_info *info, const struct drm_amdgpu_info_device
@@ -28,7 +28,7 @@ index 3051b9a9858..80b20c849c6 100644
        info->ip[ip_type].num_queues = util_bitcount(ip_info->available_rings);
     }
  
-@@ -1057,7 +1055,8 @@ void ac_fill_bug_info(struct radeon_info *info)
+@@ -1058,7 +1056,8 @@ void ac_fill_bug_info(struct radeon_info *info)
      * dimension mode.
      */
     info->has_async_compute_threadgroup_bug = info->family == CHIP_ICELAND ||
@@ -39,5 +39,5 @@ index 3051b9a9858..80b20c849c6 100644
     /* GFX7 CP requires 32 bytes alignment for the indirect buffer arguments on
      * the compute queue.
 -- 
-2.56.0
+2.56.1
 

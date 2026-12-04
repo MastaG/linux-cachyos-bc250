@@ -41,10 +41,10 @@ unchanged, so existing BC-250 shader caches stay valid.
  2 files changed, 29 insertions(+), 29 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 104b95eb25a..457f3f2aa35 100644
+index f6323e7b923..de75a28a62a 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
-@@ -376,30 +376,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
+@@ -380,30 +380,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
        return -1;
  #endif
  
@@ -100,7 +100,7 @@ index 104b95eb25a..457f3f2aa35 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index dc7a357bbfb..f418967d848 100644
+index 7691642c683..439451fe3c0 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8561,11 +8561,11 @@ bc250_fsr4_profile(const void *bytes, size_t size)
@@ -117,7 +117,7 @@ index dc7a357bbfb..f418967d848 100644
              flags |= 524304; /* Existing pointwise schedule, eight outputs. */
           return flags;
        }
-@@ -15034,7 +15034,7 @@ bc250_imageprep_spirv(const struct radv_compiler_info *compiler_info,
+@@ -15073,7 +15073,7 @@ bc250_imageprep_spirv(const struct radv_compiler_info *compiler_info,
         strcmp(stage->entrypoint, "main") ||
         (stage->spec_info && stage->spec_info->mapEntryCount) ||
         debug_get_bool_option("BC250_FSR4_DISABLE", false) ||
@@ -126,7 +126,7 @@ index dc7a357bbfb..f418967d848 100644
         *size != sizeof(bc250_imageprep_original) ||
         memcmp(original, bc250_imageprep_original, sizeof(bc250_imageprep_original)))
        return original;
-@@ -15060,8 +15060,8 @@ bc250_resolution_guard_spirv(const struct radv_compiler_info *compiler_info,
+@@ -15099,8 +15099,8 @@ bc250_resolution_guard_spirv(const struct radv_compiler_info *compiler_info,
         strcmp(stage->entrypoint, "main") ||
         (stage->spec_info && stage->spec_info->mapEntryCount) ||
         spirv != (const uint32_t *)stage->spirv.data ||

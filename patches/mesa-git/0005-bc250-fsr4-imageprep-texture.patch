@@ -31,10 +31,10 @@ Origin: bc250-fsr4-20260906 research kit, source/composed-over-2.84.patch
  2 files changed, 4176 insertions(+), 5 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 3f26bc2a2e0..2d574c17e6b 100644
+index 2cb4c9c1bbf..9d2bfe2abc3 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
-@@ -380,6 +380,14 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
+@@ -384,6 +384,14 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
     const char *bc250_fsr4_cache = debug_get_bool_option("BC250_FSR4_DISABLE", false) ?
        "bc250-fsr4-integrated-v2-disabled" : "bc250-fsr4-integrated-v2";
     _mesa_blake3_update(&ctx, bc250_fsr4_cache, strlen(bc250_fsr4_cache));
@@ -50,7 +50,7 @@ index 3f26bc2a2e0..2d574c17e6b 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 07c59aaf9d0..e5754d97b92 100644
+index fce7833edfe..89b1b684b1a 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8501,7 +8501,7 @@ bc250_fsr4_dynamic_columns(nir_shader *nir, unsigned profile)
@@ -77,8 +77,8 @@ index 07c59aaf9d0..e5754d97b92 100644
     return 0;
  }
  
-@@ -10852,6 +10858,4162 @@ ycbcr_conversion_lookup(const void *data, uint32_t set, uint32_t binding, uint32
-    }
+@@ -10891,6 +10897,4162 @@ radv_shader_stage_init(VkShaderStageFlagBits stage, const char *entrypoint, cons
+    out_stage->layout.mapping = vk_find_struct_const(pNext, SHADER_DESCRIPTOR_SET_AND_BINDING_MAPPING_INFO_EXT);
  }
  
 +static const uint32_t bc250_imageprep_original[] = {
@@ -4240,7 +4240,7 @@ index 07c59aaf9d0..e5754d97b92 100644
  nir_shader *
  radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct radv_shader_stage *stage,
                           const struct radv_spirv_to_nir_options *options, bool is_internal)
-@@ -10873,7 +15035,8 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -10912,7 +15074,8 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
        assert(exec_list_length(&nir->functions) == 1);
        radv_shader_choose_subgroup_size(compiler_info, nir, &stage->key, 0, false);
     } else {
@@ -4250,7 +4250,7 @@ index 07c59aaf9d0..e5754d97b92 100644
        assert(stage->spirv.size % 4 == 0);
  
        const bool dump_spirv = compiler_info->debug.dump_spirv &&
-@@ -10922,7 +15085,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -10961,7 +15124,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
           .buffer_descriptor_size = compiler_info->buffer_descriptor_size,
           .buffer_descriptor_alignment = compiler_info->buffer_descriptor_alignment,
        };
@@ -4259,7 +4259,7 @@ index 07c59aaf9d0..e5754d97b92 100644
                           &compiler_info->nir_options[stage->stage]);
        nir->info.internal |= is_internal;
        assert(nir->info.stage == stage->stage);
-@@ -10980,7 +15143,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -11019,7 +15182,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
         */
        NIR_PASS(_, nir, nir_lower_variable_initializers, ~0);
  
