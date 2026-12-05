@@ -542,6 +542,9 @@ class KernelPatchSetTests(unittest.TestCase):
         "bc250-vm-live-flush.patch":
             "7.3's VMID manager is struct amdgpu_vmid_mgr walked by num_ids (7.4: amdgpu_kq_vmid_mgr "
             "with a vmid_mask), and 7.3's VM fini puts last_tlb_flush (7.4: last_seq_flush, last_tlb_inv)",
+        "bc250-vm-live-flush-ack.patch":
+            "7.3 has no scoped_guard over the eviction lock here and uses amdgpu_vm_eviction_lock/unlock; "
+            "its VMID manager is struct amdgpu_vmid_mgr (7.4: amdgpu_kq_vmid_mgr)",
         "bc250-gem-huge-fault.patch":
             "7.4's amdgpu_gem_fault holds a runtime-PM reference around the fault, so the RC "
             "patch takes one around the 2 MiB fault too; 7.3's has none",

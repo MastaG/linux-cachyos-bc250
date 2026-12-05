@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-seven BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-seven patches, regenerated for 7.4-rc1:
+The stable and BORE kernels carry these thirty-eight BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same thirty-eight patches, regenerated for 7.4-rc1:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -97,6 +97,7 @@ The stable and BORE kernels carry these thirty-seven BC-250 patches in `patches/
 0035-amdgpu-vm-clear-freed-runs.patch
 0036-bc250-vm-live-flush.patch
 0037-bc250-gem-huge-fault.patch
+0038-bc250-vm-live-flush-ack.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -141,6 +142,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0035-amdgpu-vm-clear-freed-runs.patch
 0036-bc250-vm-live-flush.patch
 0037-bc250-gem-huge-fault.patch
+0038-bc250-vm-live-flush-ack.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -223,6 +225,15 @@ issues the op is affected. On board1 (7.4-rc5), in a streaming title's dense
 part: from 40-55 GPU jobs a frame to about 1, frames of 40 ms or more 12% -> 5%.
 `bc250_vm_flush_stats` counts calls, waits, timeouts and credits. The 7.3
 version is the same against 7.3's VMID manager.
+
+`bc250-vm-live-flush-ack.patch` fixes the live flush after a review by David
+Moraza Sanchez. An invalidation whose semaphore or ACK timed out now fails the op
+with `-ETIMEDOUT` and credits nothing, where it used to report success and could
+let the next job skip its VM flush. The TLB sequence it credits is read with the
+fences, under the root reservation, so a page-directory update submitted while
+it waits is no longer credited before its entries are written. `last_unlocked`
+is read under the eviction lock, and the statistics counters are atomic. On
+board1 (7.4-rc5) a city drive ran as fast as before it.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
