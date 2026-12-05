@@ -214,8 +214,10 @@ query_power_state() {
     local dev="$1" out
     out="$(cec-ctl -d "$dev" --to "$TV_LOGICAL_ADDRESS" --give-device-power-status 2>&1)" || true
     if grep -qE 'unconfigured' <<<"$out"; then
-        log "adapter lost its logical address claim; re-claiming"
-        claim_logical_address "$dev"
+        # Both to stderr / nowhere: the caller captures this function's stdout as the state
+        # (claim_logical_address prints the physical address).
+        log "adapter lost its logical address claim; re-claiming" >&2
+        claim_logical_address "$dev" >/dev/null
         out="$(cec-ctl -d "$dev" --to "$TV_LOGICAL_ADDRESS" --give-device-power-status 2>&1)" || true
     fi
     if grep -qE 'pwr-state: on\b' <<<"$out"; then
@@ -364,6 +366,8 @@ poll_power_loop() {
 
     while :; do
         state="$(query_power_state "$cec_dev")"
+        # Only a known state counts; anything else (stray output) keeps the previous one.
+        case $state in on | off | unknown) ;; *) state=${prev_state:-unknown} ;; esac
 
         if (( baseline_set )); then
             if [[ "$prev_state" != on && "$state" == on ]]; then
