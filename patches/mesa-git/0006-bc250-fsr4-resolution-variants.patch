@@ -64,7 +64,7 @@ index 9d2bfe2abc3..f6323e7b923 100644
  
     memcpy(uuid, blake3, VK_UUID_SIZE);
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 89b1b684b1a..7691642c683 100644
+index 04224cbfc0f..e0a38f232a0 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8527,6 +8527,30 @@ bc250_fsr4_profile(const void *bytes, size_t size)
@@ -178,7 +178,7 @@ index 89b1b684b1a..7691642c683 100644
        assert(stage->spirv.size % 4 == 0);
  
        const bool dump_spirv = compiler_info->debug.dump_spirv &&
-@@ -15251,6 +15334,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -15250,6 +15333,7 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
        NIR_PASS(_, nir, nir_lower_doubles, NULL, nir->options->lower_doubles_options);
  
        NIR_PASS(_, nir, nir_normalize_sin_cos);

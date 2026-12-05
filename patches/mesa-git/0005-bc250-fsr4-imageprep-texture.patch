@@ -50,7 +50,7 @@ index 2cb4c9c1bbf..9d2bfe2abc3 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index fce7833edfe..89b1b684b1a 100644
+index 53283c7ef16..04224cbfc0f 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8501,7 +8501,7 @@ bc250_fsr4_dynamic_columns(nir_shader *nir, unsigned profile)

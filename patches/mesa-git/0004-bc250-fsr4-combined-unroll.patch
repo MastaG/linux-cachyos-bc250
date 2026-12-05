@@ -61,7 +61,7 @@ index ee49b43936d..2cb4c9c1bbf 100644
  
     memcpy(uuid, blake3, VK_UUID_SIZE);
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 9582e829ee1..fce7833edfe 100644
+index d946cca93d5..53283c7ef16 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -186,6 +186,10260 @@ radv_can_dump_shader_stats(const struct radv_compiler_info *compiler_info, nir_s
@@ -10365,7 +10365,7 @@ index 9582e829ee1..fce7833edfe 100644
  
        progress = false;
        struct nir_lower_coopmat_args coopmat_args = {
-@@ -977,7 +11237,22 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -974,7 +11234,22 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
           deferred_options.has_sdot_4x8 = true;
           nir->options = &deferred_options;
           radv_optimize_nir(nir, false);
