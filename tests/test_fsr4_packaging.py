@@ -520,7 +520,11 @@ class KernelPatchSetTests(unittest.TestCase):
     # Empty since the 7.3 bump: the CH7218 allowlist and the HF-VSDB fallback
     # used to be RC-only because CachyOS's 7.2/hdmi branch already did that on
     # the stable side, and 7.3 does not -- so all three kernels need them now.
-    STABLE_ONLY = {}
+    STABLE_ONLY = {
+        "amdgpu-dm-rgba8888.patch":
+            "upstream fixes that 7.4 already has (7e3c6322940e, 3024a6cb596a); "
+            "7.3 advertises RGBA8888 but rejects it at modeset",
+    }
     RC_ONLY = {}
 
     # Patches in both sets that do something different on purpose, because the
