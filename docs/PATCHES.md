@@ -57,7 +57,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these thirty-nine BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the first thirty-eight, regenerated for 7.4-rc1 (7.4 already has the fix in `0039`):
+The stable and BORE kernels carry these forty BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -99,9 +99,10 @@ The stable and BORE kernels carry these thirty-nine BC-250 patches in `patches/l
 0037-bc250-gem-huge-fault.patch
 0038-bc250-vm-live-flush-ack.patch
 0039-amdgpu-dm-rgba8888.patch
+0040-amdgpu-vm-keep-huge-remainder.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039`, spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix numbered `0039`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -144,6 +145,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0036-bc250-vm-live-flush.patch
 0037-bc250-gem-huge-fault.patch
 0038-bc250-vm-live-flush-ack.patch
+0039-amdgpu-vm-keep-huge-remainder.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -236,6 +238,17 @@ it waits is no longer credited before its entries are written. `last_unlocked`
 is read under the eviction lock, and the statistics counters are atomic. On
 board1 (7.4-rc5) a city drive ran as fast as before it.
 
+`amdgpu-vm-keep-huge-remainder.patch` closes a hole that `amdgpu-vm-keep-partial-unmap-remainders.patch`
+leaves where a mapping was written as a huge page: a contiguous, aligned 2 MiB of it is one PDE, and clearing
+part of that window gives it a fresh page table block in which the kept remainder has no PTEs until its BO's
+next update, which a KFD queue never triggers. KytyPS5-Native replaces the tail of a block mapping with PRT
+while a game streams, and the GPU faulted on the kept head (exit 70) a few minutes into a game. The patch writes
+that part of the remainder again in the same update, before the PDE switches to the new block, and only where
+the window really is a huge PDE (per-VM BOs and PRT remainders). `amdgpu.bc250_prt_remainder_huge` (Y, writable)
+turns it off; KytyPS5-Native reads it and skips its own remap of the kept part. `bc250_kept_huge` and
+`bc250_kept_rewrites` count the windows found and written. On board1 (7.3.7) the game crashed in one of two
+starts without it and in none of five with it, with 6,000-8,000 such windows per start, every one written.
+
 `amdgpu-dm-rgba8888.patch` (stable set only) backports two upstream fixes from
 7.4 (Harry Wentland, `drm/amd/display: Add RGBA8888 surface pixel format support`
 and `Fix DCE crossbar for RGBA8888 surface format`, both tagged for stable). amdgpu
@@ -243,7 +256,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is thirty-nine patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it and `0040` the stable set is forty patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
