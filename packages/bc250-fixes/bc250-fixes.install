@@ -4,10 +4,28 @@ apply_tmpfiles() {
         && systemd-tmpfiles --create /usr/lib/tmpfiles.d/bc250-fixes.conf >/dev/null 2>&1 || true
 }
 
+# bc250-ksoftirqd-rt.service: enabled and started once, when it first arrives
+# (install, or the upgrade from a bc250-fixes without it); a later upgrade
+# leaves it as the user set it. A hand-made copy in /etc/systemd/system (the
+# same unit, from before it was packaged) takes precedence and is left alone.
+enable_ksoftirqd_rt() {
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable bc250-ksoftirqd-rt.service >/dev/null 2>&1 || true
+    systemctl start bc250-ksoftirqd-rt.service >/dev/null 2>&1 || true
+}
+
 post_install() {
     apply_tmpfiles
+    enable_ksoftirqd_rt
 }
 
 post_upgrade() {
     apply_tmpfiles
+    if [ "$(vercmp "$2" 1-5)" -lt 0 ]; then
+        enable_ksoftirqd_rt
+    fi
+}
+
+pre_remove() {
+    systemctl disable --now bc250-ksoftirqd-rt.service >/dev/null 2>&1 || true
 }

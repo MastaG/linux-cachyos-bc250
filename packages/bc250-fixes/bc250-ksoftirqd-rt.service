@@ -1,0 +1,22 @@
+# bc250-fixes: the kernel's softirq threads (ksoftirqd/N) at real-time priority FIFO 99.
+#
+# KytyPS5-Native runs a PS5 game's threads at real-time priority (KYTY_THREAD_RT,
+# on by default). They keep most CPUs busy, and the kernel does not limit
+# real-time threads here, so ksoftirqd (normal priority) waits behind them. The
+# GPU's page-table updates then finish late: Kyty's "live VM flush failed: timed
+# out" lines, the game's own loading watchdog aborting (exit 65), and a much
+# wider window for GPU page faults (exit 70). Above the game threads, softirqs
+# are handled at once again. Without real-time game threads this changes nothing
+# noticeable. `systemctl disable --now bc250-ksoftirqd-rt` turns it off (a reboot
+# puts ksoftirqd back to normal).
+
+[Unit]
+Description=ksoftirqd above real-time game threads (FIFO 99), so GPU fences signal in time
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for p in $(pgrep -x "ksoftirqd/[0-9]+"); do chrt -f -p 99 "$p"; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
