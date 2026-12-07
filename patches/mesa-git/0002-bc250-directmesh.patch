@@ -402,7 +402,7 @@ upstream's change and re-applying DirectMesh's intent on top:
  create mode 100644 src/compiler/nir/tests/opt_uub_tests.cpp
 
 diff --git a/src/amd/common/ac_cmdbuf.c b/src/amd/common/ac_cmdbuf.c
-index ea67cbf1c2b..9a23c66f3c1 100644
+index ea67cbf1c2b3028fe09d750b03349f06f724fe01..9a23c66f3c137e47c74cfbbc23b38d9b35d55b7c 100644
 --- a/src/amd/common/ac_cmdbuf.c
 +++ b/src/amd/common/ac_cmdbuf.c
 @@ -965,6 +965,7 @@ ac_set_tracked_regs_to_clear_state(struct ac_tracked_regs *tracked_regs,
@@ -425,7 +425,7 @@ index ea67cbf1c2b..9a23c66f3c1 100644
  
  void
 diff --git a/src/amd/common/ac_cmdbuf.h b/src/amd/common/ac_cmdbuf.h
-index f67d4344e68..e32fd7dbb05 100644
+index f67d4344e683b312c88e254055d3851106556e2e..e32fd7dbb056782d6f4255a6428042cfb04e4991 100644
 --- a/src/amd/common/ac_cmdbuf.h
 +++ b/src/amd/common/ac_cmdbuf.h
 @@ -156,6 +156,7 @@ enum ac_tracked_reg
@@ -437,7 +437,7 @@ index f67d4344e68..e32fd7dbb05 100644
  
     /* 3 consecutive registers */
 diff --git a/src/amd/common/ac_descriptors.c b/src/amd/common/ac_descriptors.c
-index 0f8b4e0dba4..3d21474438b 100644
+index 0f8b4e0dba4046cc9127af9ed1ba19d4cf67abe3..3d21474438bbc7bd5e2b344d810c21609cc634aa 100644
 --- a/src/amd/common/ac_descriptors.c
 +++ b/src/amd/common/ac_descriptors.c
 @@ -1371,7 +1371,8 @@ ac_get_dcc_min_compressed_block_size(const struct radeon_info *info)
@@ -451,10 +451,10 @@ index 0f8b4e0dba4..3d21474438b 100644
  }
  
 diff --git a/src/amd/common/ac_gpu_info.c b/src/amd/common/ac_gpu_info.c
-index 068d64935f4..2255bd92b45 100644
+index 99e21baade29f5ba0e112b24966323a567d9a6fc..e11838539e6c02862e7296cae50acf0ba221c254 100644
 --- a/src/amd/common/ac_gpu_info.c
 +++ b/src/amd/common/ac_gpu_info.c
-@@ -1078,6 +1078,14 @@ void ac_fill_bug_info(struct radeon_info *info)
+@@ -1081,6 +1081,14 @@ void ac_fill_bug_info(struct radeon_info *info)
        }
     }
  
@@ -470,10 +470,10 @@ index 068d64935f4..2255bd92b45 100644
  
     /* When LLVM is fixed to handle multiparts shaders, this value will depend
 diff --git a/src/amd/common/ac_gpu_info.h b/src/amd/common/ac_gpu_info.h
-index a9ae92dfdd8..702f3c0d78a 100644
+index 9c3226dde3bab1dd68e13bfb81310a2d440d8349..9d0418f90ebf7513d4605d3be74084735ccae097 100644
 --- a/src/amd/common/ac_gpu_info.h
 +++ b/src/amd/common/ac_gpu_info.h
-@@ -351,6 +351,8 @@ struct radeon_info {
+@@ -350,6 +350,8 @@ struct radeon_info {
     uint32_t min_alloc_size;
     uint32_t address32_hi;
     bool has_dedicated_vram;
@@ -483,7 +483,7 @@ index a9ae92dfdd8..702f3c0d78a 100644
     uint64_t high_va_offset;
     uint64_t high_va_max;
 diff --git a/src/amd/common/nir/ac_nir.h b/src/amd/common/nir/ac_nir.h
-index fa56ca88fd6..89e2f84fbe7 100644
+index fa56ca88fd63c7bf76c6a31641794cfa2b6d1573..89e2f84fbe765741b2f02cc1ee4cb9d62acb36d0 100644
 --- a/src/amd/common/nir/ac_nir.h
 +++ b/src/amd/common/nir/ac_nir.h
 @@ -245,10 +245,124 @@ typedef struct {
@@ -613,7 +613,7 @@ index fa56ca88fd6..89e2f84fbe7 100644
  ac_nir_lower_ngg_nogs(nir_shader *shader, const ac_nir_lower_ngg_options *options,
                        uint32_t *out_lds_vertex_size, uint8_t *out_lds_scratch_size);
 diff --git a/src/amd/common/nir/ac_nir_helpers.h b/src/amd/common/nir/ac_nir_helpers.h
-index b7ddb15ee6f..72b5ccb7db6 100644
+index b7ddb15ee6f70624e10d986f559a4626ab1cfd07..72b5ccb7db6c7f76740e16f4e47754ccfcd3c3ab 100644
 --- a/src/amd/common/nir/ac_nir_helpers.h
 +++ b/src/amd/common/nir/ac_nir_helpers.h
 @@ -220,6 +220,15 @@ ac_nir_ngg_alloc_vertices_and_primitives(nir_builder *b,
@@ -633,7 +633,7 @@ index b7ddb15ee6f..72b5ccb7db6 100644
  ac_nir_create_output_phis(nir_builder *b,
                            const uint64_t outputs_written,
 diff --git a/src/amd/common/nir/ac_nir_lower_ngg_mesh.c b/src/amd/common/nir/ac_nir_lower_ngg_mesh.c
-index ed97ac1aee4..dbb8b82583c 100644
+index ed97ac1aee46e4aa96daccee8cbdf8204c1fc104..dbb8b82583c2fae9f421b10881113bbfe135bdd0 100644
 --- a/src/amd/common/nir/ac_nir_lower_ngg_mesh.c
 +++ b/src/amd/common/nir/ac_nir_lower_ngg_mesh.c
 @@ -9,6 +9,11 @@
@@ -4378,7 +4378,7 @@ index ed97ac1aee4..dbb8b82583c 100644
     nir_progress(true, impl, nir_metadata_none);
     nir_validate_shader(shader, "after emitting NGG MS");
 diff --git a/src/amd/common/nir/ac_nir_prerast_utils.c b/src/amd/common/nir/ac_nir_prerast_utils.c
-index 9b7cd93f6d8..bfddb3938b1 100644
+index 9b7cd93f6d85f48819184918e05254dc95ff84fd..bfddb3938b176db0c66ed2f7e91fdb0502d8d239 100644
 --- a/src/amd/common/nir/ac_nir_prerast_utils.c
 +++ b/src/amd/common/nir/ac_nir_prerast_utils.c
 @@ -813,7 +813,8 @@ ac_nir_clamp_vertex_color_outputs(nir_builder *b, ac_nir_prerast_out *out)
@@ -4445,7 +4445,7 @@ index 9b7cd93f6d8..bfddb3938b1 100644
     }
  
 diff --git a/src/amd/compiler/aco_scheduler.cpp b/src/amd/compiler/aco_scheduler.cpp
-index f3ddfec03e7..c35dbe04fae 100644
+index f3ddfec03e7811ed0a69e2922cf978b0ea0e5947..c35dbe04faead6cb6eed677fe8ece5eb59e9db3a 100644
 --- a/src/amd/compiler/aco_scheduler.cpp
 +++ b/src/amd/compiler/aco_scheduler.cpp
 @@ -765,6 +765,17 @@ perform_hazard_query_non_valu(hazard_query* query, Instruction* instr, bool upwa
@@ -4467,7 +4467,7 @@ index f3ddfec03e7..c35dbe04fae 100644
        return hazard_fail_barrier;
  
 diff --git a/src/amd/compiler/aco_shader_info.h b/src/amd/compiler/aco_shader_info.h
-index d93de937ad1..9f299166258 100644
+index d93de937ad107877ed145ec7f7089f3c64c31ac3..9f299166258acf446f35d88bd3c39245687eeb76 100644
 --- a/src/amd/compiler/aco_shader_info.h
 +++ b/src/amd/compiler/aco_shader_info.h
 @@ -114,6 +114,10 @@ struct aco_shader_info {
@@ -4493,7 +4493,7 @@ index d93de937ad1..9f299166258 100644
     enum amd_gfx_level gfx_level;
     uint32_t address32_hi;
 diff --git a/src/amd/compiler/instruction_selection/aco_isel_setup.cpp b/src/amd/compiler/instruction_selection/aco_isel_setup.cpp
-index 1000bdd0f6a..22aa3494dc2 100644
+index 1000bdd0f6a3b42edf19c361b5dd62501c4d9d47..22aa3494dc24fc97267e3d1d480ea2527d969539 100644
 --- a/src/amd/compiler/instruction_selection/aco_isel_setup.cpp
 +++ b/src/amd/compiler/instruction_selection/aco_isel_setup.cpp
 @@ -774,9 +774,16 @@ setup_isel_context(Program* program, unsigned shader_count, struct nir_shader* c
@@ -4516,7 +4516,7 @@ index 1000bdd0f6a..22aa3494dc2 100644
     setup_tcs_info(&ctx);
  
 diff --git a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
-index 64e14c40b49..f52c723a8e1 100644
+index 64e14c40b49eb321e0b44fd213c80d144891ce3d..f52c723a8e1a18ed80af75b72fda9d98c62ecc75 100644
 --- a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
 +++ b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
 @@ -78,7 +78,10 @@ get_alu_src(struct isel_context* ctx, nir_alu_src src, unsigned size = 1)
@@ -4532,7 +4532,7 @@ index 64e14c40b49..f52c723a8e1 100644
        for (unsigned i = 0; continuous && i < size; i += 2) {
           if (src.swizzle[i] % 2 != 0 || src.swizzle[i + 1] != (src.swizzle[i] + 1))
 diff --git a/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp b/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
-index 80df9732c1e..a1c5974c1c9 100644
+index 80df9732c1e40bbe213c56f20457ca51b1925e94..a1c5974c1c92ba80cd36588c3668f3d0138d6e0f 100644
 --- a/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
 +++ b/src/amd/compiler/instruction_selection/aco_select_nir_intrinsics.cpp
 @@ -4852,6 +4852,16 @@ visit_intrinsic(isel_context* ctx, nir_intrinsic_instr* instr)
@@ -4553,7 +4553,7 @@ index 80df9732c1e..a1c5974c1c9 100644
        break;
     }
 diff --git a/src/amd/drm-shim/amdgpu_noop_drm_shim.c b/src/amd/drm-shim/amdgpu_noop_drm_shim.c
-index 686aa19ccff..0e1c9b5585c 100644
+index 686aa19ccffa852a9ac958f288ffd4888ce6b139..0e1c9b5585cef20a287d4745871740b4949ed622 100644
 --- a/src/amd/drm-shim/amdgpu_noop_drm_shim.c
 +++ b/src/amd/drm-shim/amdgpu_noop_drm_shim.c
 @@ -256,5 +256,5 @@ drm_shim_driver_init(void)
@@ -4564,7 +4564,7 @@ index 686aa19ccff..0e1c9b5585c 100644
 +   drm_shim_pci_device_setup(0x1002, amdgpu_dev->dev.device_id, "0000:04:00.0", "amdgpu");
  }
 diff --git a/src/amd/llvm/ac_nir_to_llvm.c b/src/amd/llvm/ac_nir_to_llvm.c
-index 7d234b732aa..1d57d0fd29a 100644
+index 7d234b732aa64212ed0d92820de7f6f29fda1a6a..1d57d0fd29a7a12c2ad0270bcaec81b94e73d60b 100644
 --- a/src/amd/llvm/ac_nir_to_llvm.c
 +++ b/src/amd/llvm/ac_nir_to_llvm.c
 @@ -3942,10 +3942,13 @@ static void setup_gds(struct ac_nir_context *ctx, nir_function_impl *impl)
@@ -4583,7 +4583,7 @@ index 7d234b732aa..1d57d0fd29a 100644
        nir_foreach_block(block, impl) {
           nir_foreach_instr(instr, block) {
 diff --git a/src/amd/vulkan/meson.build b/src/amd/vulkan/meson.build
-index 12690a23822..d3381476090 100644
+index 12690a238223e3ff55e965d994efc2d0d5b9d08c..d33814760907c21a794f4754a321742c4393075e 100644
 --- a/src/amd/vulkan/meson.build
 +++ b/src/amd/vulkan/meson.build
 @@ -139,6 +139,11 @@ libradv_files = files(
@@ -4625,7 +4625,7 @@ index 12690a23822..d3381476090 100644
          'tests/radv_nir_lower_hit_attrib_derefs_tests.cpp',
          'tests/radv_nir_lower_opt_fs_frag_pos_tests.cpp',
 diff --git a/src/amd/vulkan/meta/radv_meta.h b/src/amd/vulkan/meta/radv_meta.h
-index 0780497dfc6..7b359c31316 100644
+index 0780497dfc6456fb77e561727246c40a222ff241..7b359c31316f5fcbd186e2a5dc0f2fd484768bf1 100644
 --- a/src/amd/vulkan/meta/radv_meta.h
 +++ b/src/amd/vulkan/meta/radv_meta.h
 @@ -91,6 +91,8 @@ extern const VkFormat radv_fs_key_format_exemplars[NUM_META_FS_KEYS];
@@ -4646,7 +4646,7 @@ index 0780497dfc6..7b359c31316 100644
  
  enum radv_meta_htile_preserve_flags {
 diff --git a/src/amd/vulkan/meta/radv_meta_copy_vrs_htile.c b/src/amd/vulkan/meta/radv_meta_copy_vrs_htile.c
-index 1bbf0fa0ea2..8074d2e4283 100644
+index 1bbf0fa0ea2133c3d8c6ddc0caaef42504269c08..8074d2e42839c5b884a00c3c10395681b74f0dde 100644
 --- a/src/amd/vulkan/meta/radv_meta_copy_vrs_htile.c
 +++ b/src/amd/vulkan/meta/radv_meta_copy_vrs_htile.c
 @@ -81,10 +81,15 @@ radv_copy_vrs_htile(struct radv_cmd_buffer *cmd_buffer, struct radv_image_view *
@@ -4666,7 +4666,7 @@ index 1bbf0fa0ea2..8074d2e4283 100644
     if (result != VK_SUCCESS) {
        vk_command_buffer_set_error(&cmd_buffer->vk, result);
 diff --git a/src/amd/vulkan/nir/radv_nir.h b/src/amd/vulkan/nir/radv_nir.h
-index a06ac55c010..89111bdf0df 100644
+index a06ac55c010e48e44a924f1ef31441c72ebea9a5..89111bdf0df7214af6fcbaea9093e03468a7f9d0 100644
 --- a/src/amd/vulkan/nir/radv_nir.h
 +++ b/src/amd/vulkan/nir/radv_nir.h
 @@ -49,13 +49,23 @@ bool radv_nir_optimize_vs_inputs_to_const(nir_shader *shader, const struct radv_
@@ -4695,7 +4695,7 @@ index a06ac55c010..89111bdf0df 100644
  bool radv_nir_lower_intrinsics_early(nir_shader *nir, bool lower_view_index_to_zero);
  
 diff --git a/src/amd/vulkan/nir/radv_nir_lower_abi.c b/src/amd/vulkan/nir/radv_nir_lower_abi.c
-index 369c12e8a47..ad068bdc355 100644
+index dcdee05267910440aed8b1a95f5cab24a06ac924..ec871a6d085a48695aee3e68fa76c876b3d33b6c 100644
 --- a/src/amd/vulkan/nir/radv_nir_lower_abi.c
 +++ b/src/amd/vulkan/nir/radv_nir_lower_abi.c
 @@ -144,6 +144,10 @@ lower_abi_instr(nir_builder *b, nir_intrinsic_instr *intrin, void *state)
@@ -4742,7 +4742,7 @@ index 369c12e8a47..ad068bdc355 100644
     case nir_intrinsic_load_provoking_vtx_in_prim_amd: {
        if (s->gfx_state->dynamic_provoking_vtx_mode) {
           replacement = GET_SGPR_FIELD_NIR(s->args->ngg_state, NGG_STATE_PROVOKING_VTX);
-@@ -462,6 +485,13 @@ lower_abi_instr(nir_builder *b, nir_intrinsic_instr *intrin, void *state)
+@@ -484,6 +507,13 @@ lower_abi_instr(nir_builder *b, nir_intrinsic_instr *intrin, void *state)
        replacement =
           nir_ishr_imm(b, ac_nir_load_arg(b, &s->args->ac, s->args->ps_state), PS_STATE_FRONT_FACE_SELECT__SHIFT);
        break;
@@ -4757,7 +4757,7 @@ index 369c12e8a47..ad068bdc355 100644
        progress = false;
        break;
 diff --git a/src/amd/vulkan/nir/radv_nir_lower_fs_barycentric.c b/src/amd/vulkan/nir/radv_nir_lower_fs_barycentric.c
-index c8a4c915a39..0daf79bfd76 100644
+index c8a4c915a39f3efd8b9f0ec45daaaacd1f0aa242..0daf79bfd768d9b6860f5d6f74d4ef650daa15a3 100644
 --- a/src/amd/vulkan/nir/radv_nir_lower_fs_barycentric.c
 +++ b/src/amd/vulkan/nir/radv_nir_lower_fs_barycentric.c
 @@ -15,6 +15,14 @@ typedef struct {
@@ -5069,7 +5069,7 @@ index c8a4c915a39..0daf79bfd76 100644
 +   return nir_progress(true, impl, nir_metadata_none);
 +}
 diff --git a/src/amd/vulkan/nir/radv_nir_lower_primitive_shading_rate.c b/src/amd/vulkan/nir/radv_nir_lower_primitive_shading_rate.c
-index ba387a64012..19aa667ce64 100644
+index ba387a640120a3ef9d30b9cc3dabc71480f34036..19aa667ce64ffb11a47e84aee769d7a7bc8c5134 100644
 --- a/src/amd/vulkan/nir/radv_nir_lower_primitive_shading_rate.c
 +++ b/src/amd/vulkan/nir/radv_nir_lower_primitive_shading_rate.c
 @@ -86,3 +86,82 @@ radv_nir_lower_primitive_shading_rate(nir_shader *nir, enum amd_gfx_level gfx_le
@@ -5156,7 +5156,7 @@ index ba387a64012..19aa667ce64 100644
 +   return nir_progress(progress, impl, nir_metadata_none);
 +}
 diff --git a/src/amd/vulkan/radv_aco_shader_info.h b/src/amd/vulkan/radv_aco_shader_info.h
-index b44f98ec8c4..c3fa19a93e5 100644
+index b44f98ec8c43e75695a1346215a17e6979be6a04..c3fa19a93e5e234cb6660953356f496fd2cbf66d 100644
 --- a/src/amd/vulkan/radv_aco_shader_info.h
 +++ b/src/amd/vulkan/radv_aco_shader_info.h
 @@ -69,6 +69,7 @@ radv_aco_convert_shader_info(struct aco_shader_info *aco_info, const struct radv
@@ -5169,7 +5169,7 @@ index b44f98ec8c4..c3fa19a93e5 100644
  static inline void
 diff --git a/src/amd/vulkan/radv_bc250.c b/src/amd/vulkan/radv_bc250.c
 new file mode 100644
-index 00000000000..cb608739451
+index 0000000000000000000000000000000000000000..cb60873945100c8a0c75c318f85943bd441d6166
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250.c
 @@ -0,0 +1,9361 @@
@@ -14536,7 +14536,7 @@ index 00000000000..cb608739451
 +}
 diff --git a/src/amd/vulkan/radv_bc250.h b/src/amd/vulkan/radv_bc250.h
 new file mode 100644
-index 00000000000..7cf03488bc9
+index 0000000000000000000000000000000000000000..7cf03488bc9b9783d026ce147ed9b6e1df10ed15
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250.h
 @@ -0,0 +1,206 @@
@@ -14748,7 +14748,7 @@ index 00000000000..7cf03488bc9
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_dgc.c b/src/amd/vulkan/radv_bc250_dgc.c
 new file mode 100644
-index 00000000000..1ab56fde9b2
+index 0000000000000000000000000000000000000000..1ab56fde9b2a09328403a43f383251714032a6f7
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_dgc.c
 @@ -0,0 +1,851 @@
@@ -15605,7 +15605,7 @@ index 00000000000..1ab56fde9b2
 +}
 diff --git a/src/amd/vulkan/radv_bc250_dgc.h b/src/amd/vulkan/radv_bc250_dgc.h
 new file mode 100644
-index 00000000000..cda5fb09f3f
+index 0000000000000000000000000000000000000000..cda5fb09f3f8a93a625ab6c875022de675e0cf1a
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_dgc.h
 @@ -0,0 +1,18 @@
@@ -15629,7 +15629,7 @@ index 00000000000..cda5fb09f3f
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_dispatch.h b/src/amd/vulkan/radv_bc250_dispatch.h
 new file mode 100644
-index 00000000000..4098003ca0c
+index 0000000000000000000000000000000000000000..4098003ca0c8092f312565cd5a6e65521d90ade1
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_dispatch.h
 @@ -0,0 +1,65 @@
@@ -15700,7 +15700,7 @@ index 00000000000..4098003ca0c
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_idx.c b/src/amd/vulkan/radv_bc250_idx.c
 new file mode 100644
-index 00000000000..d397990449d
+index 0000000000000000000000000000000000000000..d397990449d4a6fa187a117071045f90597a9502
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_idx.c
 @@ -0,0 +1,765 @@
@@ -16471,7 +16471,7 @@ index 00000000000..d397990449d
 +}
 diff --git a/src/amd/vulkan/radv_bc250_idx.h b/src/amd/vulkan/radv_bc250_idx.h
 new file mode 100644
-index 00000000000..05cdecea018
+index 0000000000000000000000000000000000000000..05cdecea0183e8fd12caab3c897e1829faae7192
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_idx.h
 @@ -0,0 +1,69 @@
@@ -16546,7 +16546,7 @@ index 00000000000..05cdecea018
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_idx_cost.c b/src/amd/vulkan/radv_bc250_idx_cost.c
 new file mode 100644
-index 00000000000..1956264801f
+index 0000000000000000000000000000000000000000..1956264801f99ec55dcf6cf629cf4e587f6a102c
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_idx_cost.c
 @@ -0,0 +1,285 @@
@@ -16837,7 +16837,7 @@ index 00000000000..1956264801f
 +}
 diff --git a/src/amd/vulkan/radv_bc250_idx_cost.h b/src/amd/vulkan/radv_bc250_idx_cost.h
 new file mode 100644
-index 00000000000..5b73ac1bd51
+index 0000000000000000000000000000000000000000..5b73ac1bd51093c494c4d1f341a190fa32df3433
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_idx_cost.h
 @@ -0,0 +1,46 @@
@@ -16889,7 +16889,7 @@ index 00000000000..5b73ac1bd51
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_mesh_contract.c b/src/amd/vulkan/radv_bc250_mesh_contract.c
 new file mode 100644
-index 00000000000..57ec3ecdf5d
+index 0000000000000000000000000000000000000000..57ec3ecdf5d6a2aae10ebde59df1ce25e06c0f91
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_mesh_contract.c
 @@ -0,0 +1,981 @@
@@ -17876,7 +17876,7 @@ index 00000000000..57ec3ecdf5d
 +}
 diff --git a/src/amd/vulkan/radv_bc250_mesh_contract.h b/src/amd/vulkan/radv_bc250_mesh_contract.h
 new file mode 100644
-index 00000000000..0781ea5371f
+index 0000000000000000000000000000000000000000..0781ea5371fd14a435fad0eeb7fef9b52fa262bd
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_mesh_contract.h
 @@ -0,0 +1,110 @@
@@ -17992,7 +17992,7 @@ index 00000000000..0781ea5371f
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_pipeline_plan.h b/src/amd/vulkan/radv_bc250_pipeline_plan.h
 new file mode 100644
-index 00000000000..deb7d390d3f
+index 0000000000000000000000000000000000000000..deb7d390d3f834f48242fa184fc2e50a6f8c6656
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_pipeline_plan.h
 @@ -0,0 +1,72 @@
@@ -18070,7 +18070,7 @@ index 00000000000..deb7d390d3f
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_primitive.h b/src/amd/vulkan/radv_bc250_primitive.h
 new file mode 100644
-index 00000000000..652d562275a
+index 0000000000000000000000000000000000000000..652d562275a09912479d650d06cdaa794b2c203f
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_primitive.h
 @@ -0,0 +1,137 @@
@@ -18213,7 +18213,7 @@ index 00000000000..652d562275a
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_route.h b/src/amd/vulkan/radv_bc250_route.h
 new file mode 100644
-index 00000000000..46c36e53313
+index 0000000000000000000000000000000000000000..46c36e53313c6977aa86e5778df4125406de92d2
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_route.h
 @@ -0,0 +1,17 @@
@@ -18236,7 +18236,7 @@ index 00000000000..46c36e53313
 +#endif
 diff --git a/src/amd/vulkan/radv_bc250_timer.c b/src/amd/vulkan/radv_bc250_timer.c
 new file mode 100644
-index 00000000000..a612b2008d9
+index 0000000000000000000000000000000000000000..a612b2008d9a82a081cb4487dd2ad24c110b25da
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_timer.c
 @@ -0,0 +1,1181 @@
@@ -19423,7 +19423,7 @@ index 00000000000..a612b2008d9
 +}
 diff --git a/src/amd/vulkan/radv_bc250_timer.h b/src/amd/vulkan/radv_bc250_timer.h
 new file mode 100644
-index 00000000000..e86e2593ef8
+index 0000000000000000000000000000000000000000..e86e2593ef8c0ecdca2c73930cdf9e46eb83fdf0
 --- /dev/null
 +++ b/src/amd/vulkan/radv_bc250_timer.h
 @@ -0,0 +1,225 @@
@@ -19653,7 +19653,7 @@ index 00000000000..e86e2593ef8
 +
 +#endif /* RADV_BC250_TIMER_H */
 diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
-index ed8d64b3f17..b9561bc9bf7 100644
+index e3fa9482f8fcdb3ab76aa020f7c9b04a2742a241..0ff17e01cb3ad0aabfe83b7646e811907feb9c9e 100644
 --- a/src/amd/vulkan/radv_cmd_buffer.c
 +++ b/src/amd/vulkan/radv_cmd_buffer.c
 @@ -9,6 +9,8 @@
@@ -20028,7 +20028,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     if (!render->vrs_att.iview) {
        /* When the current subpass has no VRS attachment, the VRS rates are expected to be 1x1, so we
-@@ -7046,14 +7230,42 @@ radv_must_flush_constants(const struct radv_cmd_buffer *cmd_buffer, VkShaderStag
+@@ -7062,14 +7246,42 @@ radv_must_flush_constants(const struct radv_cmd_buffer *cmd_buffer, VkShaderStag
  
  static void
  radv_emit_push_constants_per_stage(const struct radv_device *device, struct radv_cmd_stream *cs,
@@ -20073,7 +20073,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        const uint8_t base = ffsll(inline_push_const_mask) - 1;
  
        if (inline_push_const_mask == u_bit_consecutive64(base, util_last_bit64(inline_push_const_mask) - base)) {
-@@ -7087,11 +7299,21 @@ radv_upload_push_constants(struct radv_cmd_buffer *cmd_buffer, const struct radv
+@@ -7103,11 +7315,21 @@ radv_upload_push_constants(struct radv_cmd_buffer *cmd_buffer, const struct radv
                             uint64_t *va)
  {
     void *ptr;
@@ -20098,7 +20098,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  static void
-@@ -7102,6 +7324,9 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
+@@ -7118,6 +7340,9 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
     const struct radv_push_constant_state *push_constants = radv_get_push_constants_state(cmd_buffer, bind_point);
     uint64_t va = 0;
     uint32_t internal_stages = stages;
@@ -20108,7 +20108,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     switch (bind_point) {
     case VK_PIPELINE_BIND_POINT_GRAPHICS:
-@@ -7115,16 +7340,40 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
+@@ -7131,16 +7356,40 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
        UNREACHABLE("Unhandled bind point");
     }
  
@@ -20152,7 +20152,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     } else {
        struct radv_shader *prev_shader = NULL;
  
-@@ -7133,7 +7382,11 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
+@@ -7149,7 +7398,11 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
  
           /* Avoid redundantly emitting the same values for merged stages. */
           if (shader && shader != prev_shader) {
@@ -20165,7 +20165,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
              prev_shader = shader;
           }
-@@ -7141,7 +7394,7 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
+@@ -7157,7 +7410,7 @@ radv_flush_constants(struct radv_cmd_buffer *cmd_buffer, VkShaderStageFlags stag
  
        if (internal_stages & VK_SHADER_STAGE_TASK_BIT_EXT) {
           radv_emit_push_constants_per_stage(device, cmd_buffer->gang.cs, cmd_buffer->state.shaders[MESA_SHADER_TASK],
@@ -20174,7 +20174,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        }
     }
  
-@@ -7951,6 +8204,15 @@ static void
+@@ -7967,6 +8220,15 @@ static void
  radv_stage_flush(struct radv_cmd_buffer *cmd_buffer, VkPipelineStageFlags2 src_stage_mask,
                   VkPipelineStageFlags2 dst_stage_mask)
  {
@@ -20190,7 +20190,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     src_stage_mask = radv_get_src_stage_flags2(src_stage_mask);
     dst_stage_mask = radv_get_dst_stage_flags2(dst_stage_mask);
  
-@@ -8190,8 +8452,11 @@ radv_dst_access_flush(struct radv_cmd_buffer *cmd_buffer, VkPipelineStageFlags2
+@@ -8206,8 +8468,11 @@ radv_dst_access_flush(struct radv_cmd_buffer *cmd_buffer, VkPipelineStageFlags2
           flush_bits |= AC_BARRIER_INV_SMEM;
        }
  
@@ -20204,7 +20204,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
           flush_bits |= AC_BARRIER_INV_SMEM | AC_BARRIER_INV_VMEM;
           if (pdev->info.gfx_level < GFX9)
              flush_bits |= AC_BARRIER_INV_L2;
-@@ -8414,6 +8679,10 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
+@@ -8430,6 +8695,10 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
     VkResult result = VK_SUCCESS;
  
     vk_command_buffer_begin(&cmd_buffer->vk, pBeginInfo);
@@ -20215,7 +20215,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     if (cmd_buffer->qf == RADV_QUEUE_SPARSE)
        return result;
-@@ -8570,6 +8839,13 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
+@@ -8586,6 +8855,13 @@ radv_BeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBegi
  
     radv_describe_begin_cmd_buffer(cmd_buffer);
  
@@ -20229,7 +20229,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     return result;
  }
  
-@@ -8958,20 +9234,60 @@ VKAPI_ATTR void VKAPI_CALL
+@@ -8974,20 +9250,60 @@ VKAPI_ATTR void VKAPI_CALL
  radv_CmdPushConstants2(VkCommandBuffer commandBuffer, const VkPushConstantsInfo *pPushConstantsInfo)
  {
     VK_FROM_HANDLE(radv_cmd_buffer, cmd_buffer, commandBuffer);
@@ -20290,7 +20290,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (cmd_buffer->qf == RADV_QUEUE_SPARSE)
        return vk_command_buffer_end(&cmd_buffer->vk);
  
-@@ -9011,6 +9327,28 @@ radv_EndCommandBuffer(VkCommandBuffer commandBuffer)
+@@ -9027,6 +9343,28 @@ radv_EndCommandBuffer(VkCommandBuffer commandBuffer)
           return vk_error(cmd_buffer, result);
     }
  
@@ -20319,7 +20319,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (is_gfx_or_ace) {
        /* If the CP DMA realignment packet is busy, make sure we wait for it instead of the preceding
         * CP DMA packet.
-@@ -9036,6 +9374,15 @@ radv_EndCommandBuffer(VkCommandBuffer commandBuffer)
+@@ -9052,6 +9390,15 @@ radv_EndCommandBuffer(VkCommandBuffer commandBuffer)
     if (result != VK_SUCCESS)
        return vk_error(cmd_buffer, result);
  
@@ -20335,7 +20335,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     return vk_command_buffer_end(&cmd_buffer->vk);
  }
  
-@@ -9230,6 +9577,16 @@ radv_bind_pre_rast_shader(struct radv_cmd_buffer *cmd_buffer, const struct radv_
+@@ -9246,6 +9593,16 @@ radv_bind_pre_rast_shader(struct radv_cmd_buffer *cmd_buffer, const struct radv_
     const struct radv_physical_device *pdev = radv_device_physical(device);
     const struct radv_userdata_info *loc;
  
@@ -20352,7 +20352,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     assert(shader->info.stage == MESA_SHADER_VERTEX || shader->info.stage == MESA_SHADER_TESS_CTRL ||
            shader->info.stage == MESA_SHADER_TESS_EVAL || shader->info.stage == MESA_SHADER_GEOMETRY ||
            shader->info.stage == MESA_SHADER_MESH);
-@@ -9306,7 +9663,9 @@ radv_bind_pre_rast_shader(struct radv_cmd_buffer *cmd_buffer, const struct radv_
+@@ -9322,7 +9679,9 @@ radv_bind_pre_rast_shader(struct radv_cmd_buffer *cmd_buffer, const struct radv_
        /* Re-emit VRS state because the combiner is different (vertex vs primitive). Re-emit
         * primitive topology because the mesh shading pipeline clobbered it.
         */
@@ -20363,7 +20363,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     }
  
     if (cmd_buffer->state.force_vrs_per_vertex != shader->info.force_vrs_per_vertex) {
-@@ -9783,9 +10142,13 @@ radv_bind_graphics_pipeline(struct radv_cmd_buffer *cmd_buffer, struct radv_grap
+@@ -9800,9 +10159,13 @@ radv_bind_graphics_pipeline(struct radv_cmd_buffer *cmd_buffer, struct radv_grap
     if (cmd_buffer->state.graphics_pipeline == graphics_pipeline)
        return;
  
@@ -20378,7 +20378,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     }
  
     radv_bind_gs_copy_shader(cmd_buffer, graphics_pipeline->base.gs_copy_shader);
-@@ -9823,6 +10186,19 @@ radv_CmdBindPipeline(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipeline
+@@ -9840,6 +10203,19 @@ radv_CmdBindPipeline(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipeline
     VK_FROM_HANDLE(radv_cmd_buffer, cmd_buffer, commandBuffer);
     VK_FROM_HANDLE(radv_pipeline, pipeline, _pipeline);
  
@@ -20398,7 +20398,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     radv_reset_shader_object_state(cmd_buffer, pipelineBindPoint);
  
     switch (pipelineBindPoint) {
-@@ -10641,6 +11017,9 @@ radv_CmdExecuteCommands(VkCommandBuffer commandBuffer, uint32_t commandBufferCou
+@@ -10658,6 +11034,9 @@ radv_CmdExecuteCommands(VkCommandBuffer commandBuffer, uint32_t commandBufferCou
     const bool is_gfx_or_ace = primary->qf == RADV_QUEUE_GENERAL || primary->qf == RADV_QUEUE_COMPUTE;
  
     assert(commandBufferCount > 0);
@@ -20408,7 +20408,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     if (is_gfx_or_ace) {
        radv_emit_mip_change_flush_default(primary);
-@@ -10657,6 +11036,13 @@ radv_CmdExecuteCommands(VkCommandBuffer commandBuffer, uint32_t commandBufferCou
+@@ -10674,6 +11053,13 @@ radv_CmdExecuteCommands(VkCommandBuffer commandBuffer, uint32_t commandBufferCou
  
     for (uint32_t i = 0; i < commandBufferCount; i++) {
        VK_FROM_HANDLE(radv_cmd_buffer, secondary, pCmdBuffers[i]);
@@ -20422,7 +20422,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
        /* Do not launch an IB2 for secondary command buffers that contain
         * DRAW_{INDEX}_INDIRECT_{MULTI} on GFX6-7 because it's illegal and hangs the GPU.
-@@ -11078,6 +11464,12 @@ radv_cmd_buffer_begin_rendering(struct radv_cmd_buffer *cmd_buffer, const VkRend
+@@ -11095,6 +11481,12 @@ radv_cmd_buffer_begin_rendering(struct radv_cmd_buffer *cmd_buffer, const VkRend
  {
     struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
     const struct radv_physical_device *pdev = radv_device_physical(device);
@@ -20435,7 +20435,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     VkExtent2D screen_scissor = {pdev->image_props.max_dims.width, pdev->image_props.max_dims.height};
     struct radv_cmd_stream *cs = cmd_buffer->cs;
     bool disable_constant_encode_ac01 = false;
-@@ -11511,6 +11903,12 @@ radv_cmd_buffer_end_rendering(struct radv_cmd_buffer *cmd_buffer, const VkRender
+@@ -11528,6 +11920,12 @@ radv_cmd_buffer_end_rendering(struct radv_cmd_buffer *cmd_buffer, const VkRender
     const bool suspending = render->flags & VK_RENDERING_SUSPENDING_BIT;
     bool need_resolve = false;
  
@@ -20448,7 +20448,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     radv_mark_noncoherent_rb(cmd_buffer);
  
     VkRenderingAttachmentInfo color_atts[MAX_RTS];
-@@ -12191,6 +12589,14 @@ radv_emit_userdata_mesh(struct radv_cmd_buffer *cmd_buffer, const struct radv_ta
+@@ -12208,6 +12606,14 @@ radv_emit_userdata_mesh(struct radv_cmd_buffer *cmd_buffer, const struct radv_ta
     const bool uses_drawid = state->uses_drawid;
     const bool uses_grid_size = mesh_shader->info.cs.uses_grid_size;
  
@@ -20463,7 +20463,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (!uses_drawid && !uses_grid_size)
        return;
  
-@@ -12510,6 +12916,18 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
+@@ -12527,6 +12933,18 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
     const uint32_t view_mask = cmd_buffer->state.render.view_mask;
     struct radv_cmd_stream *cs = cmd_buffer->cs;
  
@@ -20482,7 +20482,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (pdev->info.gfx_level >= GFX11) {
        if (!view_mask) {
           radv_cs_emit_mesh_dispatch_packet(cmd_buffer, x, y, z);
-@@ -12520,9 +12938,20 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
+@@ -12537,9 +12955,20 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
           }
        }
     } else {
@@ -20505,7 +20505,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        } else {
           u_foreach_bit (view, view_mask) {
              radv_emit_view_index(pdev, &cmd_buffer->state, cs, view);
-@@ -12533,6 +12962,7 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
+@@ -12550,6 +12979,7 @@ radv_emit_direct_mesh_draw_packet(struct radv_cmd_buffer *cmd_buffer, uint32_t x
  
     if (device->sqtt.bo)
        radv_emit_thread_trace_marker(device, cmd_buffer->cs, cmd_buffer->state.cond_render.enabled);
@@ -20513,7 +20513,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  static void
-@@ -12553,8 +12983,28 @@ radv_emit_indirect_mesh_draw_packets(const struct radv_physical_device *pdev, st
+@@ -12570,8 +13000,28 @@ radv_emit_indirect_mesh_draw_packets(const struct radv_physical_device *pdev, st
     const struct radv_cmd_state *state = &cmd_buffer->state;
     struct radv_cmd_stream *cs = cmd_buffer->cs;
  
@@ -20542,7 +20542,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (!state->render.view_mask) {
        radv_cs_emit_indirect_mesh_draw_packet(cmd_buffer, info->count, info->count_va, info->stride);
     } else {
-@@ -12563,6 +13013,7 @@ radv_emit_indirect_mesh_draw_packets(const struct radv_physical_device *pdev, st
+@@ -12580,6 +13030,7 @@ radv_emit_indirect_mesh_draw_packets(const struct radv_physical_device *pdev, st
           radv_cs_emit_indirect_mesh_draw_packet(cmd_buffer, info->count, info->count_va, info->stride);
        }
     }
@@ -20550,7 +20550,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  ALWAYS_INLINE static void
-@@ -12596,16 +13047,46 @@ radv_emit_direct_taskmesh_draw_packets(const struct radv_device *device, struct
+@@ -12613,16 +13064,46 @@ radv_emit_direct_taskmesh_draw_packets(const struct radv_device *device, struct
  static void
  radv_emit_indirect_taskmesh_draw_packets(const struct radv_device *device, struct radv_cmd_state *cmd_state,
                                           struct radv_cmd_stream *cs, struct radv_cmd_stream *ace_cs,
@@ -20598,7 +20598,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        radv_cs_emit_dispatch_taskmesh_gfx_packet(device, cmd_state, cs);
     } else {
        u_foreach_bit (view, view_mask) {
-@@ -12613,10 +13094,22 @@ radv_emit_indirect_taskmesh_draw_packets(const struct radv_device *device, struc
+@@ -12630,10 +13111,22 @@ radv_emit_indirect_taskmesh_draw_packets(const struct radv_device *device, struc
  
           radv_cs_emit_dispatch_taskmesh_indirect_multi_ace_packet(device, cmd_state, ace_cs, info->indirect_va,
                                                                    info->count, info->count_va, info->stride);
@@ -20621,19 +20621,21 @@ index ed8d64b3f17..b9561bc9bf7 100644
     radv_cs_end_compute_predication(ace_cs, ace_predication);
  }
  
-@@ -13045,8 +13538,9 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
+@@ -13062,9 +13555,10 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
     int front_face_select = 0;
     unsigned raster_prim = 0;
  
--   if (ps->info.ps.selects_frag_coord_xy_dynamically || ps->info.ps.selects_quad_pos_dynamically) {
+-   if (ps->info.ps.selects_frag_coord_xy_dynamically || ps->info.ps.selects_quad_pos_dynamically ||
+-       ps->info.ps.selects_sample_mask_in_dynamically) {
 -      /* Whether VRS can be other than 1x1. */
-+   if ((ps->info.ps.selects_frag_coord_xy_dynamically || ps->info.ps.selects_quad_pos_dynamically) &&
++   if ((ps->info.ps.selects_frag_coord_xy_dynamically || ps->info.ps.selects_quad_pos_dynamically ||
++        ps->info.ps.selects_sample_mask_in_dynamically) &&
 +       pdev->info.gfx_level >= GFX10_3) {
 +      /* Whether VRS can be other than 1x1 (never before GFX10.3: RADV_BC250_VRS_NOOP shades at 1x1). */
        vrs_enabled = cmd_buffer->state.dynamic.vk.fsr.fragment_size.width != 1 ||
                      cmd_buffer->state.dynamic.vk.fsr.fragment_size.height != 1 ||
                      cmd_buffer->state.render.vrs_att.iview ||
-@@ -13126,6 +13620,10 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
+@@ -13145,6 +13639,10 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
        const unsigned rasterization_samples = cmd_buffer->state.num_rast_samples;
        const unsigned ps_iter_samples = radv_get_ps_iter_samples(cmd_buffer);
        const uint16_t ps_iter_mask = ac_get_ps_iter_mask(ps_iter_samples);
@@ -20644,7 +20646,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        const unsigned ps_state = SET_SGPR_FIELD(PS_STATE_NUM_SAMPLES, rasterization_samples) |
                                  SET_SGPR_FIELD(PS_STATE_PS_ITER_MASK, ps_iter_mask) |
                                  SET_SGPR_FIELD(PS_STATE_SMOOTH_LINES, smooth_lines) |
-@@ -13133,7 +13631,8 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
+@@ -13152,7 +13650,8 @@ radv_emit_ps_state(struct radv_cmd_buffer *cmd_buffer)
                                  SET_SGPR_FIELD(PS_STATE_USE_FLOAT_FRAG_COORD_XY, use_float_frag_coord_xy) |
                                  SET_SGPR_FIELD(PS_STATE_USE_QUAD_POS, use_quad_pos) |
                                  SET_SGPR_FIELD(PS_STATE_USE_SAMPLE_MASK_IN, use_sample_mask_in) |
@@ -20654,7 +20656,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
        if (pdev->info.gfx_level >= GFX12) {
           gfx12_push_sh_reg(ps_state_offset, ps_state);
-@@ -13210,7 +13709,8 @@ radv_emit_ngg_state(struct radv_cmd_buffer *cmd_buffer)
+@@ -13229,7 +13728,8 @@ radv_emit_ngg_state(struct radv_cmd_buffer *cmd_buffer)
     const struct radv_shader *last_vgt_shader = cmd_buffer->state.last_vgt_shader;
  
     const uint32_t ngg_state_offset = radv_get_user_sgpr_loc(last_vgt_shader, AC_UD_NGG_STATE);
@@ -20664,7 +20666,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        return;
  
     const uint32_t ngg_state =
-@@ -13218,17 +13718,20 @@ radv_emit_ngg_state(struct radv_cmd_buffer *cmd_buffer)
+@@ -13237,17 +13737,20 @@ radv_emit_ngg_state(struct radv_cmd_buffer *cmd_buffer)
        SET_SGPR_FIELD(NGG_STATE_PROVOKING_VTX, radv_get_ngg_state_provoking_vtx(cmd_buffer)) |
        SET_SGPR_FIELD(NGG_STATE_QUERY, radv_get_ngg_state_query(cmd_buffer));
  
@@ -20690,7 +20692,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     }
     radeon_end();
  }
-@@ -14242,8 +14745,12 @@ radv_validate_dynamic_states(struct radv_cmd_buffer *cmd_buffer, uint64_t dynami
+@@ -14265,8 +14768,12 @@ radv_validate_dynamic_states(struct radv_cmd_buffer *cmd_buffer, uint64_t dynami
           cmd_buffer->state.dirty |= RADV_CMD_DIRTY(VIEWPORT_STATE);
     }
  
@@ -20704,7 +20706,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     if (dynamic_states &
         (RADV_DYNAMIC(CULL_MODE) | RADV_DYNAMIC(FRONT_FACE) | RADV_DYNAMIC(RASTERIZER_DISCARD_ENABLE) |
-@@ -14383,6 +14890,12 @@ radv_emit_all_graphics_states(struct radv_cmd_buffer *cmd_buffer, bool indexed_d
+@@ -14414,6 +14921,12 @@ radv_emit_all_graphics_states(struct radv_cmd_buffer *cmd_buffer, bool indexed_d
                                bool instanced_draw, bool indirect_draw, bool count_from_stream_output,
                                uint64_t dynamic_states)
  {
@@ -20717,7 +20719,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
     const struct radv_physical_device *pdev = radv_device_physical(device);
  
-@@ -14742,10 +15255,16 @@ ALWAYS_INLINE static bool
+@@ -14773,10 +15286,16 @@ ALWAYS_INLINE static bool
  radv_before_draw(struct radv_cmd_buffer *cmd_buffer, const struct radv_draw_info *info, uint32_t drawCount,
                   uint32_t max_indirect_draw_count, bool dgc)
  {
@@ -20734,7 +20736,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     ASSERTED const unsigned cdw_max = radeon_check_space(device->ws, cs->b, 4096 + 128 * (drawCount - 1));
  
     if (likely(!info->indirect_va)) {
-@@ -14826,10 +15345,49 @@ radv_before_draw(struct radv_cmd_buffer *cmd_buffer, const struct radv_draw_info
+@@ -14857,10 +15376,49 @@ radv_before_draw(struct radv_cmd_buffer *cmd_buffer, const struct radv_draw_info
     return true;
  }
  
@@ -20784,7 +20786,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     const struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
     struct radv_cmd_stream *cs = cmd_buffer->cs;
  
-@@ -14839,6 +15397,9 @@ radv_before_taskmesh_draw(struct radv_cmd_buffer *cmd_buffer, const struct radv_
+@@ -14870,6 +15428,9 @@ radv_before_taskmesh_draw(struct radv_cmd_buffer *cmd_buffer, const struct radv_
     if (unlikely(!info->count))
        return false;
  
@@ -20794,7 +20796,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (cmd_buffer->state.dirty & RADV_CMD_DIRTY(GRAPHICS_SHADERS)) {
        radv_bind_graphics_shaders(cmd_buffer);
     }
-@@ -15217,14 +15778,91 @@ radv_CmdDrawIndexedIndirectCount2KHR(VkCommandBuffer commandBuffer, const VkDraw
+@@ -15248,14 +15809,91 @@ radv_CmdDrawIndexedIndirectCount2KHR(VkCommandBuffer commandBuffer, const VkDraw
     radv_after_draw(cmd_buffer);
  }
  
@@ -20889,7 +20891,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     info.count = x * y * z;
     info.instance_count = 1;
-@@ -15248,7 +15886,26 @@ radv_CmdDrawMeshTasksEXT(VkCommandBuffer commandBuffer, uint32_t x, uint32_t y,
+@@ -15279,7 +15917,26 @@ radv_CmdDrawMeshTasksEXT(VkCommandBuffer commandBuffer, uint32_t x, uint32_t y,
        radv_emit_direct_mesh_draw_packet(cmd_buffer, x, y, z);
     }
  
@@ -20917,7 +20919,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  VKAPI_ATTR void VKAPI_CALL
-@@ -15258,6 +15915,8 @@ radv_CmdDrawMeshTasksIndirectEXT(VkCommandBuffer commandBuffer, VkBuffer _buffer
+@@ -15289,6 +15946,8 @@ radv_CmdDrawMeshTasksIndirectEXT(VkCommandBuffer commandBuffer, VkBuffer _buffer
     VK_FROM_HANDLE(radv_cmd_buffer, cmd_buffer, commandBuffer);
     VK_FROM_HANDLE(radv_buffer, buffer, _buffer);
     struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
@@ -20926,7 +20928,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     struct radv_cmd_stream *cs = cmd_buffer->cs;
  
     radv_cs_add_buffer(device->ws, cs->b, buffer->bo);
-@@ -15272,14 +15931,59 @@ radv_CmdDrawMeshTasksIndirectEXT(VkCommandBuffer commandBuffer, VkBuffer _buffer
+@@ -15303,14 +15962,59 @@ radv_CmdDrawMeshTasksIndirectEXT(VkCommandBuffer commandBuffer, VkBuffer _buffer
     radv_CmdDrawMeshTasksIndirect2EXT(commandBuffer, &info);
  }
  
@@ -20989,7 +20991,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     info.indirect_va = pInfo->addressRange.address;
     info.stride = pInfo->addressRange.stride;
-@@ -15289,16 +15993,34 @@ radv_CmdDrawMeshTasksIndirect2EXT(VkCommandBuffer commandBuffer, const VkDrawInd
+@@ -15320,16 +16024,34 @@ radv_CmdDrawMeshTasksIndirect2EXT(VkCommandBuffer commandBuffer, const VkDrawInd
     info.indexed = false;
     info.instance_count = 0;
  
@@ -21026,7 +21028,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  VKAPI_ATTR void VKAPI_CALL
-@@ -15310,6 +16032,8 @@ radv_CmdDrawMeshTasksIndirectCountEXT(VkCommandBuffer commandBuffer, VkBuffer _b
+@@ -15341,6 +16063,8 @@ radv_CmdDrawMeshTasksIndirectCountEXT(VkCommandBuffer commandBuffer, VkBuffer _b
     VK_FROM_HANDLE(radv_buffer, buffer, _buffer);
     VK_FROM_HANDLE(radv_buffer, count_buffer, _countBuffer);
     struct radv_device *device = radv_cmd_buffer_device(cmd_buffer);
@@ -21035,7 +21037,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     struct radv_cmd_stream *cs = cmd_buffer->cs;
  
     radv_cs_add_buffer(device->ws, cs->b, buffer->bo);
-@@ -15327,14 +16051,60 @@ radv_CmdDrawMeshTasksIndirectCountEXT(VkCommandBuffer commandBuffer, VkBuffer _b
+@@ -15358,14 +16082,60 @@ radv_CmdDrawMeshTasksIndirectCountEXT(VkCommandBuffer commandBuffer, VkBuffer _b
     radv_CmdDrawMeshTasksIndirectCount2EXT(commandBuffer, &info);
  }
  
@@ -21099,7 +21101,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     info.indirect_va = pInfo->addressRange.address;
     info.stride = pInfo->addressRange.stride;
-@@ -15344,16 +16114,50 @@ radv_CmdDrawMeshTasksIndirectCount2EXT(VkCommandBuffer commandBuffer, const VkDr
+@@ -15375,16 +16145,50 @@ radv_CmdDrawMeshTasksIndirectCount2EXT(VkCommandBuffer commandBuffer, const VkDr
     info.indexed = false;
     info.instance_count = 0;
  
@@ -21152,7 +21154,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  }
  
  struct radv_dispatch_params;
-@@ -15366,6 +16170,13 @@ static void radv_before_trace_rays(struct radv_cmd_buffer *cmd_buffer, struct ra
+@@ -15397,6 +16201,13 @@ static void radv_before_trace_rays(struct radv_cmd_buffer *cmd_buffer, struct ra
                                     const struct radv_dispatch_info *info, const struct radv_dispatch_params *params);
  static void radv_after_trace_rays(struct radv_cmd_buffer *cmd_buffer);
  
@@ -21166,7 +21168,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  /* VK_EXT_device_generated_commands */
  static void
  radv_dgc_execute_ib(struct radv_cmd_buffer *cmd_buffer, const VkGeneratedCommandsInfoEXT *pGeneratedCommandsInfo)
-@@ -15406,8 +16217,13 @@ radv_CmdExecuteGeneratedCommandsEXT(VkCommandBuffer commandBuffer, VkBool32 isPr
+@@ -15437,8 +16248,13 @@ radv_CmdExecuteGeneratedCommandsEXT(VkCommandBuffer commandBuffer, VkBool32 isPr
     VK_FROM_HANDLE(radv_indirect_command_layout, layout, pGeneratedCommandsInfo->indirectCommandsLayout);
     VK_FROM_HANDLE(radv_indirect_execution_set, ies, pGeneratedCommandsInfo->indirectExecutionSet);
     VK_FROM_HANDLE(radv_cmd_buffer, cmd_buffer, commandBuffer);
@@ -21180,7 +21182,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     const bool use_predication = radv_use_dgc_predication(cmd_buffer, pGeneratedCommandsInfo);
     const bool compute = !!(layout->vk.dgc_info & BITFIELD_BIT(MESA_VK_DGC_DISPATCH));
     const bool rt = !!(layout->vk.dgc_info & BITFIELD_BIT(MESA_VK_DGC_RT));
-@@ -15496,6 +16312,18 @@ radv_CmdExecuteGeneratedCommandsEXT(VkCommandBuffer commandBuffer, VkBool32 isPr
+@@ -15527,6 +16343,18 @@ radv_CmdExecuteGeneratedCommandsEXT(VkCommandBuffer commandBuffer, VkBool32 isPr
        if (layout->vk.dgc_info & BITFIELD_BIT(MESA_VK_DGC_DRAW_MESH)) {
           if (!radv_before_taskmesh_draw(cmd_buffer, &info, NULL, true))
              return;
@@ -21199,7 +21201,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
        } else {
           if (!radv_before_draw(cmd_buffer, &info, 1, layout->vk.draw_count ? pGeneratedCommandsInfo->maxDrawCount : 1,
                                 true))
-@@ -16884,6 +17712,11 @@ radv_barrier(struct radv_cmd_buffer *cmd_buffer, uint32_t dep_count, const VkDep
+@@ -16915,6 +17743,11 @@ radv_barrier(struct radv_cmd_buffer *cmd_buffer, uint32_t dep_count, const VkDep
     VkPipelineStageFlags2 dst_stage_mask = 0;
     bool has_image_transitions = false;
  
@@ -21211,7 +21213,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (cmd_buffer->state.render.active)
        radv_mark_noncoherent_rb(cmd_buffer);
  
-@@ -17194,6 +18027,8 @@ radv_begin_conditional_rendering(struct radv_cmd_buffer *cmd_buffer, uint64_t va
+@@ -17225,6 +18058,8 @@ radv_begin_conditional_rendering(struct radv_cmd_buffer *cmd_buffer, uint64_t va
     unsigned pred_op = PREDICATION_OP_BOOL32;
     uint64_t emulated_va = 0;
  
@@ -21220,7 +21222,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     radv_emit_cache_flush(cmd_buffer, false);
  
     if (cmd_buffer->qf == RADV_QUEUE_GENERAL) {
-@@ -17262,6 +18097,9 @@ radv_end_conditional_rendering(struct radv_cmd_buffer *cmd_buffer)
+@@ -17293,6 +18128,9 @@ radv_end_conditional_rendering(struct radv_cmd_buffer *cmd_buffer)
  {
     struct radv_cond_render_state *cond_render = &cmd_buffer->state.cond_render;
  
@@ -21230,7 +21232,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
     if (cmd_buffer->qf == RADV_QUEUE_GENERAL) {
        radv_emit_set_predication_state(cmd_buffer, false, 0, 0);
     } else {
-@@ -17997,6 +18835,7 @@ radv_CmdBindShadersEXT(VkCommandBuffer commandBuffer, uint32_t stageCount, const
+@@ -18028,6 +18866,7 @@ radv_CmdBindShadersEXT(VkCommandBuffer commandBuffer, uint32_t stageCount, const
                         const VkShaderEXT *pShaders)
  {
     VK_FROM_HANDLE(radv_cmd_buffer, cmd_buffer, commandBuffer);
@@ -21239,7 +21241,7 @@ index ed8d64b3f17..b9561bc9bf7 100644
  
     for (uint32_t i = 0; i < stageCount; i++) {
 diff --git a/src/amd/vulkan/radv_cmd_buffer.h b/src/amd/vulkan/radv_cmd_buffer.h
-index 1cc4430613c..47eea6c3fd2 100644
+index 1cc4430613c0e276484fc3caf1e92a3d3e22c4ec..47eea6c3fd2297fa39dcaf5b077282c55127356b 100644
 --- a/src/amd/vulkan/radv_cmd_buffer.h
 +++ b/src/amd/vulkan/radv_cmd_buffer.h
 @@ -421,6 +421,7 @@ struct radv_cmd_state {
@@ -21365,7 +21367,7 @@ index 1cc4430613c..47eea6c3fd2 100644
 +
  #endif /* RADV_CMD_BUFFER_H */
 diff --git a/src/amd/vulkan/radv_device.c b/src/amd/vulkan/radv_device.c
-index 4105774f2af..3426a0a2173 100644
+index 4105774f2affb995f973044828b5cfb4ec7170f0..3426a0a217379c16f06129f8c1701b4a32a11762 100644
 --- a/src/amd/vulkan/radv_device.c
 +++ b/src/amd/vulkan/radv_device.c
 @@ -11,6 +11,7 @@
@@ -21924,7 +21926,7 @@ index 4105774f2af..3426a0a2173 100644
  
     return VK_SUCCESS;
 diff --git a/src/amd/vulkan/radv_device.h b/src/amd/vulkan/radv_device.h
-index d37f53d7d2b..72f136d9d8e 100644
+index d37f53d7d2bc62fc6be950f62f681332280afe52..72f136d9d8e77bd882ebea2ce3adfd166bb5e4b3 100644
 --- a/src/amd/vulkan/radv_device.h
 +++ b/src/amd/vulkan/radv_device.h
 @@ -15,6 +15,7 @@
@@ -22053,7 +22055,7 @@ index d37f53d7d2b..72f136d9d8e 100644
     struct radeon_winsys *ws;
  
 diff --git a/src/amd/vulkan/radv_device_memory.c b/src/amd/vulkan/radv_device_memory.c
-index dcc17174c83..40b31373b4a 100644
+index dcc17174c83b44fc200e0c95ac7a711296d50982..40b31373b4abc0451b383fc4d9ac72d11f8763f4 100644
 --- a/src/amd/vulkan/radv_device_memory.c
 +++ b/src/amd/vulkan/radv_device_memory.c
 @@ -253,12 +253,42 @@ fail:
@@ -22101,7 +22103,7 @@ index dcc17174c83..40b31373b4a 100644
  
  VKAPI_ATTR void VKAPI_CALL
 diff --git a/src/amd/vulkan/radv_dgc.c b/src/amd/vulkan/radv_dgc.c
-index 185440309bb..49505c7ae1e 100644
+index 185440309bbc3d5509ed8e3a3d33a9cc806712e4..49505c7ae1eca01a7aaa142a83645b5bff46645d 100644
 --- a/src/amd/vulkan/radv_dgc.c
 +++ b/src/amd/vulkan/radv_dgc.c
 @@ -5,6 +5,7 @@
@@ -22166,7 +22168,7 @@ index 185440309bb..49505c7ae1e 100644
        for (uint32_t j = layout->vk.pc_layouts[i].dst_offset_B / 4, k = 0; k < layout->vk.pc_layouts[i].size_B / 4;
             j++, k++) {
 diff --git a/src/amd/vulkan/radv_dgc.h b/src/amd/vulkan/radv_dgc.h
-index e8cb58f7a81..ce38b8290c0 100644
+index e8cb58f7a813001367079af737765b0532f96e3d..ce38b8290c012c7cfb712a2297037c2a57697b9c 100644
 --- a/src/amd/vulkan/radv_dgc.h
 +++ b/src/amd/vulkan/radv_dgc.h
 @@ -22,6 +22,7 @@ struct radv_indirect_command_layout {
@@ -22179,7 +22181,7 @@ index e8cb58f7a81..ce38b8290c0 100644
     VkPipeline pipeline;
 diff --git a/src/amd/vulkan/radv_directmesh.c b/src/amd/vulkan/radv_directmesh.c
 new file mode 100644
-index 00000000000..522c9533547
+index 0000000000000000000000000000000000000000..522c9533547edbe794131c489f7b65321f98e435
 --- /dev/null
 +++ b/src/amd/vulkan/radv_directmesh.c
 @@ -0,0 +1,135 @@
@@ -22320,7 +22322,7 @@ index 00000000000..522c9533547
 +}
 diff --git a/src/amd/vulkan/radv_directmesh.h b/src/amd/vulkan/radv_directmesh.h
 new file mode 100644
-index 00000000000..faf3e746fa4
+index 0000000000000000000000000000000000000000..faf3e746fa4411333b79823ebd8d1bb42dee63c1
 --- /dev/null
 +++ b/src/amd/vulkan/radv_directmesh.h
 @@ -0,0 +1,76 @@
@@ -22401,7 +22403,7 @@ index 00000000000..faf3e746fa4
 +
 +#endif
 diff --git a/src/amd/vulkan/radv_image.c b/src/amd/vulkan/radv_image.c
-index b1650e98577..edf73bdbcc4 100644
+index b1650e98577db8716c3e23ed7aa250928721cc7a..edf73bdbcc4cc4fb9ee84465ac490235f76475e2 100644
 --- a/src/amd/vulkan/radv_image.c
 +++ b/src/amd/vulkan/radv_image.c
 @@ -694,8 +694,12 @@ radv_get_surface_flags(struct radv_device *device, struct radv_image *image, uns
@@ -22420,7 +22422,7 @@ index b1650e98577..edf73bdbcc4 100644
     if (!(image->vk.usage & (VK_IMAGE_USAGE_2_SAMPLED_BIT_KHR | VK_IMAGE_USAGE_2_STORAGE_BIT_KHR)))
        flags |= RADEON_SURF_NO_TEXTURE;
 diff --git a/src/amd/vulkan/radv_instance.c b/src/amd/vulkan/radv_instance.c
-index f5a9aaddf3c..57635f49c4b 100644
+index f5a9aaddf3c2363f1cf337ff4284c57e9dbbb4db..57635f49c4bbe043d092f59f969ac518ab0e66e6 100644
 --- a/src/amd/vulkan/radv_instance.c
 +++ b/src/amd/vulkan/radv_instance.c
 @@ -20,6 +20,7 @@
@@ -22442,7 +22444,7 @@ index f5a9aaddf3c..57635f49c4b 100644
     if (!instance)
        return vk_error(NULL, VK_ERROR_OUT_OF_HOST_MEMORY);
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 2128ce1e220..ee49b43936d 100644
+index 7e3ba3d9af0e047adc2cb3e7b2b69bf1db3707dc..d901df12d5dfb6a0e62fca30cef2f9d858f0f82e 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -30,6 +30,8 @@
@@ -22625,7 +22627,7 @@ index 2128ce1e220..ee49b43936d 100644
 +      .descriptorBufferPushDescriptors = radv_bc250_descriptor_buffer_exposed(pdev),
  
        /* VK_AMD_shader_early_and_late_fragment_tests */
-       .shaderEarlyAndLateFragmentTests = true,
+       .shaderEarlyAndLateFragmentTestsAMD = true,
 @@ -1514,7 +1555,7 @@ radv_physical_device_get_features(const struct radv_physical_device *pdev, struc
        .shaderSubgroupRotateClustered = true,
  
@@ -22825,7 +22827,7 @@ index 2128ce1e220..ee49b43936d 100644
     } else {
        if (pdev->info.all_vram_visible && pdev->drirc.debug.hide_rebar_on_dgpu) {
 diff --git a/src/amd/vulkan/radv_physical_device.h b/src/amd/vulkan/radv_physical_device.h
-index fbf31ce5fff..caf34cc7b29 100644
+index fbf31ce5fffcf96b0f70a2fa15f4763ca18a142c..caf34cc7b2975bc79c9f9fd76ae5c6b1d263d935 100644
 --- a/src/amd/vulkan/radv_physical_device.h
 +++ b/src/amd/vulkan/radv_physical_device.h
 @@ -115,6 +115,29 @@ struct radv_physical_device {
@@ -22859,7 +22861,7 @@ index fbf31ce5fff..caf34cc7b29 100644
     bool use_ngg_culling;
  
 diff --git a/src/amd/vulkan/radv_pipeline.c b/src/amd/vulkan/radv_pipeline.c
-index c2d5abc541a..208eae9115a 100644
+index c2d5abc541af46b9b6c50f31e51a9f4507a98dff..208eae9115a91af9b7fb927a18cfdf9794e0d15c 100644
 --- a/src/amd/vulkan/radv_pipeline.c
 +++ b/src/amd/vulkan/radv_pipeline.c
 @@ -9,6 +9,7 @@
@@ -22871,7 +22873,7 @@ index c2d5abc541a..208eae9115a 100644
  #include "nir/nir.h"
  #include "nir/radv_nir.h"
 diff --git a/src/amd/vulkan/radv_pipeline_binary.c b/src/amd/vulkan/radv_pipeline_binary.c
-index 91749037d22..01b29f37975 100644
+index 91749037d2270787bb616f07bbf219e792476286..01b29f37975f31dbe02f9ac9d50407cd8de1df0e 100644
 --- a/src/amd/vulkan/radv_pipeline_binary.c
 +++ b/src/amd/vulkan/radv_pipeline_binary.c
 @@ -5,6 +5,7 @@
@@ -23064,7 +23066,7 @@ index 91749037d22..01b29f37975 100644
  
     return result;
 diff --git a/src/amd/vulkan/radv_pipeline_binary.h b/src/amd/vulkan/radv_pipeline_binary.h
-index 2e4a0a0c17a..07512371e48 100644
+index 2e4a0a0c17a2377aa742ca1f037b8f115b32c056..07512371e48bd845c1facb4af6c31d2db7ccfdb0 100644
 --- a/src/amd/vulkan/radv_pipeline_binary.h
 +++ b/src/amd/vulkan/radv_pipeline_binary.h
 @@ -16,6 +16,9 @@ struct radv_ray_tracing_stage_info;
@@ -23097,7 +23099,7 @@ index 2e4a0a0c17a..07512371e48 100644
                                                   struct radv_shader *shader, struct util_dynarray *pipeline_binaries,
                                                   uint32_t *num_binaries);
 diff --git a/src/amd/vulkan/radv_pipeline_cache.c b/src/amd/vulkan/radv_pipeline_cache.c
-index 592ab2ac809..950cd79a143 100644
+index 592ab2ac8098f68b74a94e9ae245f9ad1202fa99..950cd79a1438c014b00d9c09ebe7e3f46fc818ea 100644
 --- a/src/amd/vulkan/radv_pipeline_cache.c
 +++ b/src/amd/vulkan/radv_pipeline_cache.c
 @@ -5,6 +5,7 @@
@@ -23419,7 +23421,7 @@ index 592ab2ac809..950cd79a143 100644
  
     *found_in_internal_cache = complete;
 diff --git a/src/amd/vulkan/radv_pipeline_cache.h b/src/amd/vulkan/radv_pipeline_cache.h
-index f27a6a84d35..109c8675020 100644
+index f27a6a84d3536df4930c490aa088d8022b51c2a5..109c8675020ec2db0a72187694cc08a5171c7d0e 100644
 --- a/src/amd/vulkan/radv_pipeline_cache.h
 +++ b/src/amd/vulkan/radv_pipeline_cache.h
 @@ -39,8 +39,11 @@ struct radv_shader *radv_shader_create(struct radv_device *device, struct vk_pip
@@ -23448,7 +23450,7 @@ index f27a6a84d35..109c8675020 100644
 +
  #endif /* RADV_PIPELINE_CACHE_H */
 diff --git a/src/amd/vulkan/radv_pipeline_graphics.c b/src/amd/vulkan/radv_pipeline_graphics.c
-index 8e0c4362fe7..f8a4af08200 100644
+index 754c628af73b985b085f8aa317064b9cc765bee1..56c427777bd510f8acf1d306c9dfb6b300945c86 100644
 --- a/src/amd/vulkan/radv_pipeline_graphics.c
 +++ b/src/amd/vulkan/radv_pipeline_graphics.c
 @@ -9,12 +9,16 @@
@@ -23468,7 +23470,7 @@ index 8e0c4362fe7..f8a4af08200 100644
  #include "radv_entrypoints.h"
  #include "radv_formats.h"
  #include "radv_physical_device.h"
-@@ -991,6 +995,10 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
+@@ -992,6 +996,10 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
        }
     }
  
@@ -23479,7 +23481,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     if (state->rs) {
        if (compiler_info->ac->gfx_level >= GFX10)
           key.rs.provoking_vtx_last = state->rs->provoking_vertex == VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT;
-@@ -1029,8 +1037,10 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
+@@ -1032,8 +1040,10 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
  
     key.ps.force_vrs_enabled = vrs_is_possible && compiler_info->force_vrs_enabled && !radv_is_static_vrs_enabled(state);
  
@@ -23492,7 +23494,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        key.vrs_may_be_enabled = false;
        key.adjust_frag_coord_z = false;
     }
-@@ -1069,11 +1079,21 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
+@@ -1072,11 +1082,21 @@ radv_generate_graphics_state_key(const struct radv_compiler_info *compiler_info,
        ngg_stage = VK_SHADER_STAGE_GEOMETRY_BIT;
     } else if (state->shader_stages & VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT) {
        ngg_stage = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
@@ -23515,7 +23517,7 @@ index 8e0c4362fe7..f8a4af08200 100644
         ngg_stage == VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT)
        key.dynamic_provoking_vtx_mode = false;
  
-@@ -1174,6 +1194,7 @@ radv_pipeline_import_retained_shaders(const struct radv_device *device, struct r
+@@ -1177,6 +1197,7 @@ radv_pipeline_import_retained_shaders(const struct radv_device *device, struct r
  
        stages[s].stage = s;
        stages[s].nir = nir_deserialize(NULL, options, &blob_reader);
@@ -23523,7 +23525,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        stages[s].entrypoint = nir_shader_get_entrypoint(stages[s].nir)->function->name;
        memcpy(stages[s].shader_blake3, retained_shaders->stages[s].shader_blake3, sizeof(stages[s].shader_blake3));
        memcpy(&stages[s].key, &retained_shaders->stages[s].key, sizeof(stages[s].key));
-@@ -1199,7 +1220,7 @@ radv_pipeline_load_retained_shaders(const struct radv_device *device, const VkGr
+@@ -1202,7 +1223,7 @@ radv_pipeline_load_retained_shaders(const struct radv_device *device, const VkGr
        return;
  
     /* Nothing to load if fast-linking is enabled and if there is no retained shaders. */
@@ -23532,7 +23534,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        return;
  
     for (uint32_t i = 0; i < libs_info->libraryCount; i++) {
-@@ -1397,6 +1418,24 @@ fail:
+@@ -1400,6 +1421,24 @@ fail:
     return result;
  }
  
@@ -23557,7 +23559,7 @@ index 8e0c4362fe7..f8a4af08200 100644
  void
  radv_graphics_pipeline_hash(const struct radv_device *device, const struct radv_graphics_pipeline_state *gfx_state,
                              unsigned char *hash)
-@@ -1425,15 +1464,112 @@ radv_graphics_pipeline_hash(const struct radv_device *device, const struct radv_
+@@ -1428,15 +1467,112 @@ radv_graphics_pipeline_hash(const struct radv_device *device, const struct radv_
     _mesa_blake3_final(&ctx, hash);
  }
  
@@ -23671,7 +23673,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     struct radv_shader_stage *stages = gfx_state->stages;
     const VkPipelineCreationFeedbackCreateInfo *creation_feedback =
        vk_find_struct_const(pCreateInfo->pNext, PIPELINE_CREATION_FEEDBACK_CREATE_INFO);
-@@ -1464,9 +1600,33 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
+@@ -1467,9 +1603,33 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
        }
     }
  
@@ -23707,7 +23709,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        if (found_in_application_cache)
           pipeline_feedback.flags |= VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
  
-@@ -1502,6 +1662,11 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
+@@ -1505,6 +1665,11 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
        retained_shaders = &gfx_pipeline_lib->retained_shaders;
     }
  
@@ -23719,7 +23721,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     const bool noop_fs = radv_pipeline_needs_noop_fs(pipeline, &gfx_state->key.gfx_state);
  
     const VkShaderStageFlags nir_cache_misses = radv_graphics_shaders_lookup_nir(compiler_info, cache, stages);
-@@ -1511,10 +1676,42 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
+@@ -1514,10 +1679,42 @@ radv_graphics_pipeline_compile(struct radv_device *device, struct vk_pipeline_ca
     if (retained_shaders)
        radv_pipeline_retain_shaders(retained_shaders, stages);
  
@@ -23766,7 +23768,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        radv_pipeline_cache_insert(device, cache, &pipeline->base);
     }
  
-@@ -1568,22 +1765,43 @@ done:
+@@ -1571,22 +1768,43 @@ done:
  
  static VkResult
  radv_graphics_pipeline_import_binaries(struct radv_device *device, struct radv_graphics_pipeline *pipeline,
@@ -23810,7 +23812,7 @@ index 8e0c4362fe7..f8a4af08200 100644
  
        if (shader->info.stage == MESA_SHADER_VERTEX && i > 0) {
           /* The GS copy-shader is a VS placed after all other stages. */
-@@ -1597,11 +1815,124 @@ radv_graphics_pipeline_import_binaries(struct radv_device *device, struct radv_g
+@@ -1600,11 +1818,124 @@ radv_graphics_pipeline_import_binaries(struct radv_device *device, struct radv_g
  
     _mesa_blake3_final(&ctx, pipeline->base.blake3);
  
@@ -23935,7 +23937,7 @@ index 8e0c4362fe7..f8a4af08200 100644
  static VkResult
  radv_graphics_pipeline_init(struct radv_device *device, struct vk_pipeline_cache *cache,
                              const VkGraphicsPipelineCreateInfo *pCreateInfo, struct radv_graphics_pipeline *pipeline)
-@@ -1635,13 +1966,92 @@ radv_graphics_pipeline_init(struct radv_device *device, struct vk_pipeline_cache
+@@ -1638,13 +1969,92 @@ radv_graphics_pipeline_init(struct radv_device *device, struct vk_pipeline_cache
     if (result != VK_SUCCESS)
        return result;
  
@@ -24029,7 +24031,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        }
     }
  
-@@ -1686,14 +2096,44 @@ radv_graphics_pipeline_create(VkDevice _device, VkPipelineCache _cache, const Vk
+@@ -1689,14 +2099,44 @@ radv_graphics_pipeline_create(VkDevice _device, VkPipelineCache _cache, const Vk
     pipeline->base.create_flags = vk_graphics_pipeline_create_flags(pCreateInfo);
     pipeline->base.is_internal = _cache == device->meta_state.cache;
  
@@ -24074,7 +24076,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     *pPipeline = radv_pipeline_to_handle(&pipeline->base);
     radv_rmv_log_graphics_pipeline_create(device, &pipeline->base, pipeline->base.is_internal);
     return VK_SUCCESS;
-@@ -1702,6 +2142,41 @@ radv_graphics_pipeline_create(VkDevice _device, VkPipelineCache _cache, const Vk
+@@ -1705,6 +2145,41 @@ radv_graphics_pipeline_create(VkDevice _device, VkPipelineCache _cache, const Vk
  void
  radv_destroy_graphics_pipeline(struct radv_device *device, struct radv_graphics_pipeline *pipeline)
  {
@@ -24116,7 +24118,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     for (unsigned i = 0; i < MESA_VULKAN_SHADER_STAGES; ++i) {
        if (pipeline->base.shaders[i])
           radv_shader_unref(device, pipeline->base.shaders[i]);
-@@ -1761,7 +2236,18 @@ radv_graphics_lib_pipeline_init(struct radv_device *device, struct vk_pipeline_c
+@@ -1764,7 +2239,18 @@ radv_graphics_lib_pipeline_init(struct radv_device *device, struct vk_pipeline_c
        radv_pipeline_layout_merge(&pipeline->layout, pipeline_layout);
  
     if (import_pipeline_binaries) {
@@ -24136,7 +24138,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     } else {
        struct radv_graphics_pipeline_state gfx_state;
  
-@@ -1771,8 +2257,63 @@ radv_graphics_lib_pipeline_init(struct radv_device *device, struct vk_pipeline_c
+@@ -1774,8 +2260,63 @@ radv_graphics_lib_pipeline_init(struct radv_device *device, struct vk_pipeline_c
  
        radv_graphics_pipeline_hash(device, &gfx_state, pipeline->base.base.blake3);
  
@@ -24201,7 +24203,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        radv_graphics_pipeline_state_finish(device, &gfx_state);
     }
  
-@@ -1809,6 +2350,9 @@ radv_graphics_lib_pipeline_create(VkDevice _device, VkPipelineCache _cache,
+@@ -1812,6 +2353,9 @@ radv_graphics_lib_pipeline_create(VkDevice _device, VkPipelineCache _cache,
        return result;
     }
  
@@ -24211,7 +24213,7 @@ index 8e0c4362fe7..f8a4af08200 100644
     radv_pipeline_report_pso_history(device, &pipeline->base.base);
  
     *pPipeline = radv_pipeline_to_handle(&pipeline->base.base);
-@@ -1842,7 +2386,35 @@ radv_CreateGraphicsPipelines(VkDevice _device, VkPipelineCache pipelineCache, ui
+@@ -1845,7 +2389,35 @@ radv_CreateGraphicsPipelines(VkDevice _device, VkPipelineCache pipelineCache, ui
     VkResult result = VK_SUCCESS;
     unsigned i = 0;
  
@@ -24247,7 +24249,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        const VkPipelineCreateFlagBits2 create_flags = vk_graphics_pipeline_create_flags(&pCreateInfos[i]);
        VkResult r;
        if (create_flags & VK_PIPELINE_CREATE_2_LIBRARY_BIT_KHR) {
-@@ -1857,8 +2429,11 @@ radv_CreateGraphicsPipelines(VkDevice _device, VkPipelineCache pipelineCache, ui
+@@ -1860,8 +2432,11 @@ radv_CreateGraphicsPipelines(VkDevice _device, VkPipelineCache pipelineCache, ui
           if (create_flags & VK_PIPELINE_CREATE_2_EARLY_RETURN_ON_FAILURE_BIT)
              break;
        }
@@ -24260,7 +24262,7 @@ index 8e0c4362fe7..f8a4af08200 100644
        pPipelines[i] = VK_NULL_HANDLE;
  
 diff --git a/src/amd/vulkan/radv_pipeline_graphics.h b/src/amd/vulkan/radv_pipeline_graphics.h
-index 460c918107a..9ce8b23bad6 100644
+index 460c918107a7984d5f1dcd6f7d63b305119faac7..9ce8b23bad630e02f10912c961b9e5da0abd096b 100644
 --- a/src/amd/vulkan/radv_pipeline_graphics.h
 +++ b/src/amd/vulkan/radv_pipeline_graphics.h
 @@ -19,6 +19,8 @@
@@ -24325,7 +24327,7 @@ index 460c918107a..9ce8b23bad6 100644
  
     void *mem_ctx;
 diff --git a/src/amd/vulkan/radv_pipeline_layout.c b/src/amd/vulkan/radv_pipeline_layout.c
-index b53893694dd..3951e696e86 100644
+index b53893694ddd5065354fb293e7c605e275cc7a2d..3951e696e8660e3f88ab093ee623cbbee9b909c6 100644
 --- a/src/amd/vulkan/radv_pipeline_layout.c
 +++ b/src/amd/vulkan/radv_pipeline_layout.c
 @@ -31,6 +31,13 @@ radv_pipeline_layout_init_from_info(struct radv_device *device, struct radv_pipe
@@ -24343,7 +24345,7 @@ index b53893694dd..3951e696e86 100644
     for (uint32_t set = 0; set < pCreateInfo->setLayoutCount; set++) {
        VK_FROM_HANDLE(radv_descriptor_set_layout, set_layout, pCreateInfo->pSetLayouts[set]);
 diff --git a/src/amd/vulkan/radv_pipeline_layout.h b/src/amd/vulkan/radv_pipeline_layout.h
-index cbda124321c..5ca863be070 100644
+index cbda124321c1e5dc1f3cc741352692442a88c9ea..5ca863be070c90aa962474b4421763d56ee2a4de 100644
 --- a/src/amd/vulkan/radv_pipeline_layout.h
 +++ b/src/amd/vulkan/radv_pipeline_layout.h
 @@ -27,6 +27,7 @@ struct radv_pipeline_layout {
@@ -24355,7 +24357,7 @@ index cbda124321c..5ca863be070 100644
     blake3_hash hash;
  };
 diff --git a/src/amd/vulkan/radv_query.c b/src/amd/vulkan/radv_query.c
-index 061991c1061..5c8af4cac92 100644
+index 061991c10618c036b968b1e2051b6eb181030502..5c8af4cac92a65f05ae2acd6753d1042b115b7e6 100644
 --- a/src/amd/vulkan/radv_query.c
 +++ b/src/amd/vulkan/radv_query.c
 @@ -401,7 +401,9 @@ radv_get_pipelinestat_query_size(struct radv_device *device)
@@ -24438,7 +24440,7 @@ index 061991c1061..5c8af4cac92 100644
           pool->stride = radv_get_pipelinestat_query_size(device) * 2;
        } else {
 diff --git a/src/amd/vulkan/radv_queue.c b/src/amd/vulkan/radv_queue.c
-index 43656077488..1f6b3d5d242 100644
+index 436560774880bdca24a930a41aebea1d0e4c7ab7..1f6b3d5d2422af1dbc60dde002fb59f019d58976 100644
 --- a/src/amd/vulkan/radv_queue.c
 +++ b/src/amd/vulkan/radv_queue.c
 @@ -9,6 +9,8 @@
@@ -24794,7 +24796,7 @@ index 43656077488..1f6b3d5d242 100644
  
     if (queue->state.qf == RADV_QUEUE_VIDEO_ENC && device->hw_vcn_enc_ctx)
 diff --git a/src/amd/vulkan/radv_queue.h b/src/amd/vulkan/radv_queue.h
-index bb4b49428a6..51e67a5fa49 100644
+index bb4b49428a6a585ba67767dc662f22f25c31b5d0..51e67a5fa49b221f496124db934700566eb09a36 100644
 --- a/src/amd/vulkan/radv_queue.h
 +++ b/src/amd/vulkan/radv_queue.h
 @@ -81,6 +81,8 @@ struct radv_queue_state {
@@ -24860,7 +24862,7 @@ index bb4b49428a6..51e67a5fa49 100644
  
  bool radv_queue_internal_submit(struct radv_queue *queue, struct ac_cmdbuf *cs);
 diff --git a/src/amd/vulkan/radv_radeon_winsys.h b/src/amd/vulkan/radv_radeon_winsys.h
-index f5ed7dbdaad..09c82073339 100644
+index f5ed7dbdaadee229c8f1542d6768f9a62b41e1fe..09c8207333944aea8e36ece984d101c1baa33c9e 100644
 --- a/src/amd/vulkan/radv_radeon_winsys.h
 +++ b/src/amd/vulkan/radv_radeon_winsys.h
 @@ -174,6 +174,32 @@ struct radeon_winsys_bo {
@@ -24907,7 +24909,7 @@ index f5ed7dbdaad..09c82073339 100644
                           const bool predicate);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 7fad46275d1..21b39eb8521 100644
+index 7fad46275d19e31594580cb5215282506277fac7..21b39eb8521728eb9733a874a9c71d0b603f8ed1 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -9,6 +9,7 @@
@@ -25205,14 +25207,14 @@ index 7fad46275d1..21b39eb8521 100644
     for (unsigned i = 0; i < shader_count; ++i)
        dump_shader |= radv_can_dump_shader(compiler_info, shaders[i]);
 diff --git a/src/amd/vulkan/radv_shader.h b/src/amd/vulkan/radv_shader.h
-index 9e15f35a82d..aeaf7ca129d 100644
+index 7e399a37cbe30ebacd0e427c120b897c70a56d12..acb0d673b4f11a5d829d8659f40daf7f51ca9db1 100644
 --- a/src/amd/vulkan/radv_shader.h
 +++ b/src/amd/vulkan/radv_shader.h
-@@ -143,7 +143,15 @@ struct radv_graphics_state_key {
-    uint32_t dynamic_provoking_vtx_mode : 1;
+@@ -144,7 +144,15 @@ struct radv_graphics_state_key {
     uint32_t smooth_lines_may_be_enabled : 1;
     uint32_t dcc_decompress_gfx11 : 1;
--   uint32_t reserved : 13;
+    uint32_t has_vrs_ds_export_bug : 1;
+-   uint32_t reserved : 12;
 +   /* BC250 barycentrics: the provoking vertex mode is dynamic (any last
 +    * pre-rasterization stage; dynamic_provoking_vtx_mode is only set for NGG VS, GS
 +    * and Mesh, not TES). */
@@ -25221,11 +25223,11 @@ index 9e15f35a82d..aeaf7ca129d 100644
 +    * before upstream moved that into the per-stage key (79f24495b67). Only set while
 +    * DirectMesh is active, so other devices' keys are upstream's. */
 +   uint32_t bc250_multiview : 1;
-+   uint32_t reserved : 11;
++   uint32_t reserved : 10;
  
     struct {
        uint8_t topology;
-@@ -248,7 +256,9 @@ struct radv_graphics_state_key {
+@@ -249,7 +257,9 @@ struct radv_graphics_state_key {
  #define PS_STATE_USE_QUAD_POS__MASK             0x1
  #define PS_STATE_USE_SAMPLE_MASK_IN__SHIFT      26
  #define PS_STATE_USE_SAMPLE_MASK_IN__MASK       0x1
@@ -25236,7 +25238,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
  #define PS_STATE_FRONT_FACE_SELECT__SHIFT 30 /* 0=sysval, 1=front, -1=back; sign-extended */
  #define PS_STATE_FRONT_FACE_SELECT__MASK  0x3
  
-@@ -287,6 +297,60 @@ struct radv_shader_stage {
+@@ -288,6 +298,60 @@ struct radv_shader_stage {
     blake3_hash shader_blake3;
  
     nir_shader *nir;
@@ -25297,7 +25299,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
     nir_shader *gs_copy_shader;
     nir_shader *internal_nir; /* meta shaders */
  
-@@ -419,6 +483,7 @@ union radv_shader_arena_block {
+@@ -420,6 +484,7 @@ union radv_shader_arena_block {
        struct radv_shader_arena *arena;
        uint32_t offset;
        uint32_t size;
@@ -25305,7 +25307,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
     };
  };
  
-@@ -467,6 +532,9 @@ struct radv_shader {
+@@ -468,6 +533,9 @@ struct radv_shader {
     uint64_t va;
  
     uint64_t upload_seq;
@@ -25315,7 +25317,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
  
     struct ac_shader_config config;
     uint32_t code_size;
-@@ -550,7 +618,56 @@ struct radv_compiler_info {
+@@ -551,7 +619,56 @@ struct radv_compiler_info {
        uint32_t instr_prefetch_distance : 8;
        uint32_t rbplus_allowed : 1;
        uint32_t address_prt_wa_control_bit : 8;
@@ -25373,7 +25375,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
     } hw;
  
     /* Misc values included as part of the cache key */
-@@ -562,6 +679,11 @@ struct radv_compiler_info {
+@@ -563,6 +680,11 @@ struct radv_compiler_info {
        uint32_t nggc_max_ps_params : 4;
        uint32_t no_ngg_gs : 1;
        uint32_t load_grid_size_from_user_sgpr : 1;
@@ -25385,7 +25387,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
        uint32_t emulate_ngg_gs_query_pipeline_stat : 1;
        uint32_t primitives_generated_query : 1;
        uint32_t mesh_shader_queries : 1;
-@@ -593,7 +715,33 @@ struct radv_compiler_info {
+@@ -594,7 +716,33 @@ struct radv_compiler_info {
        uint32_t nir_debug_info : 1;
        uint32_t use_elf : 1;
        uint32_t msrtss : 1;
@@ -25420,7 +25422,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
  
        int32_t force_aniso;
  
-@@ -604,8 +752,81 @@ struct radv_compiler_info {
+@@ -605,8 +753,81 @@ struct radv_compiler_info {
        uint8_t ps_wave_size;
        uint8_t cs_wave_size;
        uint8_t rt_wave_size;
@@ -25503,7 +25505,7 @@ index 9e15f35a82d..aeaf7ca129d 100644
     struct {
        bool dump_spirv;
 diff --git a/src/amd/vulkan/radv_shader_args.c b/src/amd/vulkan/radv_shader_args.c
-index f4c52ef7d18..ebde45eae56 100644
+index 9514dd254d7d7ff22b162288f41aa91178719585..7272276ba79458d558a8d7ae3a26ec94f8d9a22a 100644
 --- a/src/amd/vulkan/radv_shader_args.c
 +++ b/src/amd/vulkan/radv_shader_args.c
 @@ -321,6 +321,9 @@ declare_ms_input_sgprs(struct radv_shader_args_state *state, const struct radv_s
@@ -25526,7 +25528,7 @@ index f4c52ef7d18..ebde45eae56 100644
        RADV_ADD_UD_ARG(state, 1, AC_ARG_VALUE, nggc_settings, AC_UD_NGGC_SETTINGS);
        RADV_ADD_UD_ARRAY_ARG(state, 1, AC_ARG_VALUE, nggc_viewport_scale, 0, AC_UD_NGGC_VIEWPORT);
        RADV_ADD_UD_ARRAY_ARG(state, 1, AC_ARG_VALUE, nggc_viewport_scale, 1, AC_UD_NGGC_VIEWPORT);
-@@ -424,6 +428,10 @@ radv_ps_needs_state_sgpr(const struct radv_shader_info *info, const struct radv_
+@@ -429,6 +433,10 @@ radv_ps_needs_state_sgpr(const struct radv_compiler_info *compiler_info, const s
     if (info->ps.load_rasterization_prim)
        return true;
  
@@ -25537,7 +25539,7 @@ index f4c52ef7d18..ebde45eae56 100644
     if (info->ps.selects_frag_coord_xy_dynamically || info->ps.selects_quad_pos_dynamically ||
         info->ps.selects_sample_mask_in_dynamically || info->ps.selects_front_face_dynamically)
        return true;
-@@ -557,6 +565,8 @@ declare_unmerged_vs_tes_gs_args(struct radv_shader_args_state *state, const enum
+@@ -562,6 +570,8 @@ declare_unmerged_vs_tes_gs_args(struct radv_shader_args_state *state, const enum
        ac_add_preserved(&state->args->ac, &state->args->ngg_state);
        if (gfx_level >= GFX11)
           ac_add_preserved(&state->args->ac, &state->args->ngg_query_buf_va);
@@ -25546,7 +25548,7 @@ index f4c52ef7d18..ebde45eae56 100644
     }
     ac_add_preserved(&state->args->ac, &state->args->vgt_esgs_ring_itemsize);
     ac_add_preserved(&state->args->ac, &state->args->ngg_lds_layout);
-@@ -648,7 +658,8 @@ declare_shader_args(const struct radv_compiler_info *compiler_info, struct radv_
+@@ -653,7 +663,8 @@ declare_shader_args(const struct radv_compiler_info *compiler_info, struct radv_
           RADV_ADD_UD_ARG(state, 1, AC_ARG_VALUE, cs_state, AC_UD_CS_STATE);
        } else {
           if (info->cs.uses_grid_size) {
@@ -25556,7 +25558,7 @@ index f4c52ef7d18..ebde45eae56 100644
                 RADV_ADD_UD_ARG(state, 3, AC_ARG_VALUE, ac.num_work_groups, AC_UD_CS_GRID_SIZE);
              else
                 RADV_ADD_UD_ARG(state, 2, AC_ARG_CONST_ADDR, ac.num_work_groups, AC_UD_CS_GRID_SIZE);
-@@ -860,6 +871,8 @@ declare_shader_args(const struct radv_compiler_info *compiler_info, struct radv_
+@@ -865,6 +876,8 @@ declare_shader_args(const struct radv_compiler_info *compiler_info, struct radv_
  
                 if (gfx_level >= GFX11 && has_shader_query)
                    RADV_ADD_UD_ARG(state, 1, AC_ARG_VALUE, ngg_query_buf_va, AC_UD_NGG_QUERY_BUF_VA);
@@ -25566,7 +25568,7 @@ index f4c52ef7d18..ebde45eae56 100644
  
              if (previous_stage != MESA_SHADER_MESH || compiler_info->ac->gfx_level < GFX11) {
 diff --git a/src/amd/vulkan/radv_shader_args.h b/src/amd/vulkan/radv_shader_args.h
-index 76f06509dc9..fc63be4d06e 100644
+index 76f06509dc9b43a64a6bb6763f536a413b20a7a4..fc63be4d06e4a074efc86e0ba25ecef88744aac4 100644
 --- a/src/amd/vulkan/radv_shader_args.h
 +++ b/src/amd/vulkan/radv_shader_args.h
 @@ -34,7 +34,10 @@ enum radv_ud_index {
@@ -25592,7 +25594,7 @@ index 76f06509dc9..fc63be4d06e 100644
     struct ac_arg ngg_state;
     struct ac_arg ngg_lds_layout;
 diff --git a/src/amd/vulkan/radv_shader_graphics.c b/src/amd/vulkan/radv_shader_graphics.c
-index 6bf7dd4fa2f..6cbb36ed1d0 100644
+index 778ef0c27393e1c21c7fbf9158739d61d795249e..6192532e1aef3a68f4bafd8029893a011142d40c 100644
 --- a/src/amd/vulkan/radv_shader_graphics.c
 +++ b/src/amd/vulkan/radv_shader_graphics.c
 @@ -23,6 +23,10 @@
@@ -25920,7 +25922,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  }
  
  void
-@@ -1413,6 +1652,10 @@ static void
+@@ -1415,6 +1654,10 @@ static void
  radv_fill_shader_info_ngg(const struct radv_compiler_info *compiler_info, struct radv_shader_stage *stages,
                            VkShaderStageFlagBits active_nir_stages)
  {
@@ -25931,7 +25933,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
     if (!compiler_info->key.use_ngg)
        return;
  
-@@ -1741,7 +1984,18 @@ radv_graphics_shaders_nir_to_asm(const struct radv_compiler_info *compiler_info,
+@@ -1743,7 +1986,18 @@ radv_graphics_shaders_nir_to_asm(const struct radv_compiler_info *compiler_info,
           }
        }
  
@@ -25951,7 +25953,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  
        /* Dump NIR after nir_to_asm, because ACO modifies it. */
        char *nir_string = NULL;
-@@ -1834,6 +2088,192 @@ radv_get_num_raster_vertices_per_prim(enum amd_gfx_level gfx_level, const struct
+@@ -1836,6 +2090,192 @@ radv_get_num_raster_vertices_per_prim(enum amd_gfx_level gfx_level, const struct
     return 0;
  }
  
@@ -26144,7 +26146,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  void
  radv_graphics_state_key_init(const struct radv_compiler_info *compiler_info, struct radv_graphics_state_key *key)
  {
-@@ -1874,12 +2314,396 @@ radv_graphics_shaders_spirv_to_nir(const struct radv_compiler_info *compiler_inf
+@@ -1877,12 +2317,396 @@ radv_graphics_shaders_spirv_to_nir(const struct radv_compiler_info *compiler_inf
     }
  }
  
@@ -26543,7 +26545,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
     VkShaderStageFlagBits active_nir_stages = 0;
     for (int i = 0; i < MESA_VULKAN_SHADER_STAGES; i++) {
        if (stages[i].nir)
-@@ -1916,6 +2740,38 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -1919,6 +2743,38 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
  
        radv_nir_shader_info_init(i, next_stage, &stages[i].info);
     }
@@ -26582,7 +26584,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  
     /* Determine if shaders uses NGG before linking because it's needed for some NIR pass. */
     radv_fill_shader_info_ngg(compiler_info, stages, active_nir_stages);
-@@ -1943,7 +2799,7 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -1946,7 +2802,7 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
  
     if (stages[MESA_SHADER_FRAGMENT].nir) {
        NIR_PASS(_, stages[MESA_SHADER_FRAGMENT].nir, radv_nir_lower_fs_barycentric, gfx_state,
@@ -26591,7 +26593,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  
        /* frag_depth = gl_FragCoord.z broadcasts to all samples of the fragment shader invocation,
         * so only optimize it away if we know there is only one sample per invocation.
-@@ -1969,7 +2825,15 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -1972,7 +2828,15 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
               */
              if (var->data.location == VARYING_SLOT_PRIMITIVE_ID || var->data.location == VARYING_SLOT_VIEWPORT ||
                  var->data.location == VARYING_SLOT_LAYER) {
@@ -26608,7 +26610,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
              }
           }
        }
-@@ -2128,6 +2992,12 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -2132,6 +2996,12 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
  
     /* Optimize varyings on lowered shader I/O (more efficient than optimizing I/O derefs). */
     radv_graphics_shaders_link_varyings(stages, compiler_info->ac->gfx_level);
@@ -26621,7 +26623,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  
     /* Optimize constant clip/cull distance after linking to operate on scalar io in the last
      * pre raster stage.
-@@ -2176,7 +3046,10 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -2180,7 +3050,10 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
  
        struct radv_shader_stage *fs_stage = &stages[MESA_SHADER_FRAGMENT];
  
@@ -26633,7 +26635,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
           stages[i].info.force_vrs_per_vertex = false;
  
           if (stages[i].info.outinfo.writes_primitive_shading_rate ||
-@@ -2209,6 +3082,32 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -2213,6 +3086,32 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
        stages[i].feedback.duration += os_time_get_nano() - stage_start;
     }
  
@@ -26666,7 +26668,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
     if (stages[MESA_SHADER_VERTEX].nir || stages[MESA_SHADER_TESS_EVAL].nir) {
        struct radv_shader_stage *es_stage =
           stages[MESA_SHADER_TESS_EVAL].nir ? &stages[MESA_SHADER_TESS_EVAL] : &stages[MESA_SHADER_VERTEX];
-@@ -2227,12 +3126,13 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
+@@ -2231,12 +3130,13 @@ radv_graphics_shaders_compile(const struct radv_compiler_info *compiler_info, st
     /* Compile NIR shaders to AMD assembly. */
     radv_graphics_shaders_nir_to_asm(compiler_info, stages, gfx_state, active_nir_stages, debug, binaries, gs_copy_debug,
                                      gs_copy_binary);
@@ -26682,7 +26684,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
                               struct radv_shader **gs_copy_shader)
  {
     struct radv_shader_binary *binaries[MESA_VULKAN_SHADER_STAGES] = {NULL};
-@@ -2240,8 +3140,19 @@ radv_graphics_shaders_create(struct radv_device *device, struct vk_pipeline_cach
+@@ -2244,8 +3144,19 @@ radv_graphics_shaders_create(struct radv_device *device, struct vk_pipeline_cach
     struct radv_shader_binary *gs_copy_binary = NULL;
     struct radv_shader_debug_info gs_copy_debug = {0};
  
@@ -26704,7 +26706,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  
     for (uint32_t i = 0; i < MESA_VULKAN_SHADER_STAGES; i++) {
        if (!binaries[i])
-@@ -2255,6 +3166,8 @@ radv_graphics_shaders_create(struct radv_device *device, struct vk_pipeline_cach
+@@ -2259,6 +3170,8 @@ radv_graphics_shaders_create(struct radv_device *device, struct vk_pipeline_cach
        *gs_copy_shader = radv_shader_create(device, cache, gs_copy_binary, skip_cache, &gs_copy_debug);
        free(gs_copy_binary);
     }
@@ -26713,7 +26715,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
  }
  
  struct radv_vgt_shader_key
-@@ -2288,6 +3201,7 @@ radv_get_vgt_shader_key(const struct radv_device *device, struct radv_shader **s
+@@ -2292,6 +3205,7 @@ radv_get_vgt_shader_key(const struct radv_device *device, struct radv_shader **s
     key.tess = !!shaders[MESA_SHADER_TESS_CTRL];
     key.gs = !!shaders[MESA_SHADER_GEOMETRY];
     key.mesh = !!shaders[MESA_SHADER_MESH];
@@ -26722,7 +26724,7 @@ index 6bf7dd4fa2f..6cbb36ed1d0 100644
        key.ngg = 1;
        key.ngg_passthrough = last_vgt_shader->info.is_ngg_passthrough;
 diff --git a/src/amd/vulkan/radv_shader_graphics.h b/src/amd/vulkan/radv_shader_graphics.h
-index 9095233abdb..b091bb77ae3 100644
+index 25db1bac319e4eda5f7f3534721f7639cf0b55eb..73e81be65ff0ba9c8506d61632582674fc475d2d 100644
 --- a/src/amd/vulkan/radv_shader_graphics.h
 +++ b/src/amd/vulkan/radv_shader_graphics.h
 @@ -13,6 +13,7 @@
@@ -26777,7 +26779,7 @@ index 9095233abdb..b091bb77ae3 100644
  
  struct radv_vgt_shader_key radv_get_vgt_shader_key(const struct radv_device *device, struct radv_shader **shaders,
 diff --git a/src/amd/vulkan/radv_shader_info.c b/src/amd/vulkan/radv_shader_info.c
-index d392046e81e..f7cd990747c 100644
+index 9737b474c486759f3cb08aa743adc56bc7227f72..f9ee724540fa40f0d8b0f0f4b51422fd1c3035d1 100644
 --- a/src/amd/vulkan/radv_shader_info.c
 +++ b/src/amd/vulkan/radv_shader_info.c
 @@ -4,6 +4,7 @@
@@ -27009,7 +27011,7 @@ index d392046e81e..f7cd990747c 100644
     }
  }
  
-@@ -1100,6 +1248,8 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const
+@@ -1115,6 +1263,8 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const
  {
     struct nir_function *func = (struct nir_function *)exec_list_get_head_const(&nir->functions);
  
@@ -27018,7 +27020,7 @@ index d392046e81e..f7cd990747c 100644
     if (layout->use_dynamic_descriptors) {
        info->loads_dynamic_offsets = true;
  
-@@ -1123,7 +1273,8 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const
+@@ -1138,7 +1288,8 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const
        struct radv_vs_output_info *outinfo = &info->outinfo;
        uint64_t per_vtx_mask, per_prim_mask;
  
@@ -27028,7 +27030,7 @@ index d392046e81e..f7cd990747c 100644
  
        /* Mesh multiview is only lowered in ac_nir_lower_ngg, so we have to fake it here. */
        if (nir->info.stage == MESA_SHADER_MESH && stage_key->multiview)
-@@ -1487,7 +1638,8 @@ radv_link_shaders_info(const struct radv_compiler_info *compiler_info, struct ra
+@@ -1502,7 +1653,8 @@ radv_link_shaders_info(const struct radv_compiler_info *compiler_info, struct ra
        const bool ps_prim_id_in = !fs_stage || fs_stage->info.ps.prim_id_input;
        const bool ps_clip_dists_in = !fs_stage || !!fs_stage->info.ps.input_clips_culls_mask;
  
@@ -27038,7 +27040,7 @@ index d392046e81e..f7cd990747c 100644
     }
  
     if (prerast_stage && !ms_stage) {
-@@ -1573,6 +1725,7 @@ radv_nir_shader_info_merge(const struct radv_shader_stage *src, struct radv_shad
+@@ -1588,6 +1740,7 @@ radv_nir_shader_info_merge(const struct radv_shader_stage *src, struct radv_shad
            (src->stage == MESA_SHADER_VERTEX && dst->stage == MESA_SHADER_GEOMETRY) ||
            (src->stage == MESA_SHADER_TESS_EVAL && dst->stage == MESA_SHADER_GEOMETRY));
  
@@ -27047,7 +27049,7 @@ index d392046e81e..f7cd990747c 100644
     dst_info->loads_dynamic_offsets |= src_info->loads_dynamic_offsets;
     dst_info->loads_dynamic_descriptors_offset_addr |= src_info->loads_dynamic_descriptors_offset_addr;
 diff --git a/src/amd/vulkan/radv_shader_info.h b/src/amd/vulkan/radv_shader_info.h
-index c0e26ad3154..f683a714d9f 100644
+index e4ac790075a86bd98896e2cdb44f964d5c9c54a1..792947e6262752b8d32f95bc777b296fc53e5aa3 100644
 --- a/src/amd/vulkan/radv_shader_info.h
 +++ b/src/amd/vulkan/radv_shader_info.h
 @@ -75,6 +75,29 @@ struct gfx10_ngg_info {
@@ -27136,7 +27138,7 @@ index c0e26ad3154..f683a714d9f 100644
  
     struct radv_streamout_info so;
 diff --git a/src/amd/vulkan/radv_shader_object.c b/src/amd/vulkan/radv_shader_object.c
-index c411ccbb961..075bd06c44f 100644
+index c411ccbb96137d05bc2d56af2dfd0357b453d7d9..075bd06c44fd1fa6f3d1e0be755f73c6d21185c5 100644
 --- a/src/amd/vulkan/radv_shader_object.c
 +++ b/src/amd/vulkan/radv_shader_object.c
 @@ -8,6 +8,8 @@
@@ -27737,7 +27739,7 @@ index c411ccbb961..075bd06c44f 100644
     return VK_SUCCESS;
  }
 diff --git a/src/amd/vulkan/radv_shader_object.h b/src/amd/vulkan/radv_shader_object.h
-index a371b5f5630..421c00c6b0d 100644
+index a371b5f5630b178fc89cccaf68d9a80707fa6939..421c00c6b0da452a9409e3bc85bf130f1bebc55f 100644
 --- a/src/amd/vulkan/radv_shader_object.h
 +++ b/src/amd/vulkan/radv_shader_object.h
 @@ -12,6 +12,10 @@
@@ -27771,7 +27773,7 @@ index a371b5f5630..421c00c6b0d 100644
 +
  #endif /* RADV_SHADER_OBJECT_H */
 diff --git a/src/amd/vulkan/radv_wsi.c b/src/amd/vulkan/radv_wsi.c
-index a03c6fcb80f..aca80f72603 100644
+index a03c6fcb80f2d36fce602d6d2ff459b6ac01ce42..aca80f72603071018adaf5604c6e83f397f0b4c4 100644
 --- a/src/amd/vulkan/radv_wsi.c
 +++ b/src/amd/vulkan/radv_wsi.c
 @@ -7,6 +7,7 @@
@@ -27816,7 +27818,7 @@ index a03c6fcb80f..aca80f72603 100644
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_dispatch_tests.cpp b/src/amd/vulkan/tests/radv_bc250_dispatch_tests.cpp
 new file mode 100644
-index 00000000000..b771e40a7c0
+index 0000000000000000000000000000000000000000..b771e40a7c0e15cb7ceff72a9167c53ce220dda9
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_dispatch_tests.cpp
 @@ -0,0 +1,282 @@
@@ -28104,7 +28106,7 @@ index 00000000000..b771e40a7c0
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_idx_cost_tests.cpp b/src/amd/vulkan/tests/radv_bc250_idx_cost_tests.cpp
 new file mode 100644
-index 00000000000..333bf64c8d8
+index 0000000000000000000000000000000000000000..333bf64c8d839cdc676dd5b068c9f6b67dc372cc
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_idx_cost_tests.cpp
 @@ -0,0 +1,155 @@
@@ -28265,7 +28267,7 @@ index 00000000000..333bf64c8d8
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_idx_prune_tests.cpp b/src/amd/vulkan/tests/radv_bc250_idx_prune_tests.cpp
 new file mode 100644
-index 00000000000..fdb67334941
+index 0000000000000000000000000000000000000000..fdb6733494144333de2d52ae9509f7ce3ea766cf
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_idx_prune_tests.cpp
 @@ -0,0 +1,162 @@
@@ -28433,7 +28435,7 @@ index 00000000000..fdb67334941
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_idx_tests.cpp b/src/amd/vulkan/tests/radv_bc250_idx_tests.cpp
 new file mode 100644
-index 00000000000..8a1921e09ba
+index 0000000000000000000000000000000000000000..8a1921e09ba0a9c74bf1f1d9be481c3414b3aa8e
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_idx_tests.cpp
 @@ -0,0 +1,817 @@
@@ -29256,7 +29258,7 @@ index 00000000000..8a1921e09ba
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_mesh_contract_tests.cpp b/src/amd/vulkan/tests/radv_bc250_mesh_contract_tests.cpp
 new file mode 100644
-index 00000000000..0b8afea4cc6
+index 0000000000000000000000000000000000000000..0b8afea4cc61ab23ee2455f9724b63c2aad71796
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_mesh_contract_tests.cpp
 @@ -0,0 +1,720 @@
@@ -29982,7 +29984,7 @@ index 00000000000..0b8afea4cc6
 +}
 diff --git a/src/amd/vulkan/tests/radv_bc250_primitive_tests.cpp b/src/amd/vulkan/tests/radv_bc250_primitive_tests.cpp
 new file mode 100644
-index 00000000000..c4583a9b78f
+index 0000000000000000000000000000000000000000..c4583a9b78fc2bebe36d11a5f8189fd37f30929d
 --- /dev/null
 +++ b/src/amd/vulkan/tests/radv_bc250_primitive_tests.cpp
 @@ -0,0 +1,205 @@
@@ -30192,7 +30194,7 @@ index 00000000000..c4583a9b78f
 +   staging(1, true, true);
 +}
 diff --git a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
-index 33122c658ad..49f947fead4 100644
+index 33122c658ad8e86d9531a60edd3fb3e370bcd657..49f947fead4af589391a82a6e38dcc77d612e64a 100644
 --- a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
 +++ b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
 @@ -21,12 +21,15 @@
@@ -30251,7 +30253,7 @@ index 33122c658ad..49f947fead4 100644
     *out_bo = (struct radeon_winsys_bo *)bo;
     return VK_SUCCESS;
 diff --git a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c
-index b84909ed3cf..f15565315f7 100644
+index b84909ed3cf091986bb44c550581a3f5c563818a..f15565315f7a6b858e0eb5793e9c1fe181d70200 100644
 --- a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c
 +++ b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_cs.c
 @@ -15,6 +15,7 @@
@@ -30551,7 +30553,7 @@ index b84909ed3cf..f15565315f7 100644
     ws->base.cs_submit = radv_amdgpu_winsys_cs_submit;
     ws->base.cs_dump = radv_amdgpu_winsys_cs_dump;
 diff --git a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c
-index 552266e4fe6..660c80a50c9 100644
+index 552266e4fe63da7f4cee6f9a6efb10012f36dbd5..660c80a50c97e184ddecec8cac8237f288b7dc71 100644
 --- a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c
 +++ b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.c
 @@ -8,6 +8,8 @@
@@ -30577,7 +30579,7 @@ index 552266e4fe6..660c80a50c9 100644
     list_inithead(&ws->log_bo_list);
     u_rwlock_init(&ws->log_bo_list_lock);
 diff --git a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.h b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.h
-index 7b9e5d15ca5..aaeb382d40f 100644
+index 7b9e5d15ca5fb6a4c479b8c5856b675b5fd98b90..aaeb382d40f29d037cce2fb3c523533d75940d2b 100644
 --- a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.h
 +++ b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_winsys.h
 @@ -54,6 +54,10 @@ struct radv_amdgpu_winsys {
@@ -30592,7 +30594,7 @@ index 7b9e5d15ca5..aaeb382d40f 100644
     struct radv_amdgpu_alloc_tracker *alloc_tracker;
  
 diff --git a/src/compiler/nir/meson.build b/src/compiler/nir/meson.build
-index dc6add5d484..69e1cb7adba 100644
+index dc6add5d4845256977e2f1a28f7f6ca982599d0b..69e1cb7adbafd596f606914c015f94044429da59 100644
 --- a/src/compiler/nir/meson.build
 +++ b/src/compiler/nir/meson.build
 @@ -453,6 +453,7 @@ if with_tests and not with_nir_headers_only
@@ -30604,7 +30606,7 @@ index dc6add5d484..69e1cb7adba 100644
            'tests/opt_peephole_select.cpp',
            'tests/opt_shrink_vectors_tests.cpp',
 diff --git a/src/compiler/nir/nir_divergence_analysis.c b/src/compiler/nir/nir_divergence_analysis.c
-index e17994aae1b..2273673df49 100644
+index e17994aae1b9b890d9aedf0bd711143e87364c7e..2273673df491b740e32e0cc27635547ecb56e566 100644
 --- a/src/compiler/nir/nir_divergence_analysis.c
 +++ b/src/compiler/nir/nir_divergence_analysis.c
 @@ -260,6 +260,7 @@ visit_intrinsic(nir_intrinsic_instr *instr, struct divergence_state *state)
@@ -30616,7 +30618,7 @@ index e17994aae1b..2273673df49 100644
     case nir_intrinsic_load_viewport_scale:
     case nir_intrinsic_load_user_clip_plane:
 diff --git a/src/compiler/nir/nir_intrinsics.py b/src/compiler/nir/nir_intrinsics.py
-index 342c74f83d8..0b79e7519a0 100644
+index 342c74f83d887a05bc41f0591d062c256fa1033d..0b79e7519a0668bfa1d2e9dceaaeea7f8704b3be 100644
 --- a/src/compiler/nir/nir_intrinsics.py
 +++ b/src/compiler/nir/nir_intrinsics.py
 @@ -990,6 +990,9 @@ intrinsic("global_atomic_nv",  src_comp=[1, 1, 0], dest_comp=0, indices=[ACCESS,
@@ -30631,7 +30633,7 @@ index 342c74f83d8..0b79e7519a0 100644
  intrinsic("shared_atomic_swap",  src_comp=[1, 0, 0], dest_comp=0, indices=[ACCESS, BASE, ATOMIC_OP])
 diff --git a/src/compiler/nir/tests/opt_uub_tests.cpp b/src/compiler/nir/tests/opt_uub_tests.cpp
 new file mode 100644
-index 00000000000..0903990205c
+index 0000000000000000000000000000000000000000..0903990205c7f5f2a850400d4107f4ac789b81d1
 --- /dev/null
 +++ b/src/compiler/nir/tests/opt_uub_tests.cpp
 @@ -0,0 +1,33 @@
@@ -30669,7 +30671,7 @@ index 00000000000..0903990205c
 +TEST_F(nir_opt_uub_test, negative_min) { check(nir_op_imin, -1, false, true); }
 +TEST_F(nir_opt_uub_test, excluded_64bit) { check(nir_op_imax, 63, false, false, 64); }
 diff --git a/src/compiler/shader_info.h b/src/compiler/shader_info.h
-index cb611934cc0..4ca19775761 100644
+index cb611934cc0b3c389a2c2c340c7fbc55e07927af..4ca197757613229b7b7123ef848ee09495c20d19 100644
 --- a/src/compiler/shader_info.h
 +++ b/src/compiler/shader_info.h
 @@ -44,6 +44,8 @@ enum shader_info_hash_type {
@@ -30682,7 +30684,7 @@ index cb611934cc0..4ca19775761 100644
  
     /* Descriptive name provided by the client; may be NULL */
 diff --git a/src/vulkan/runtime/vk_device.h b/src/vulkan/runtime/vk_device.h
-index 520da965c6c..be86e821e1c 100644
+index 520da965c6c64339fa7f173ba4a83256521ec3bd..be86e821e1c0c312ed5b80df94f4790f2a589dbb 100644
 --- a/src/vulkan/runtime/vk_device.h
 +++ b/src/vulkan/runtime/vk_device.h
 @@ -309,6 +309,22 @@ struct vk_device {
@@ -30709,7 +30711,7 @@ index 520da965c6c..be86e821e1c 100644
  
     mtx_t swapchain_private_mtx;
 diff --git a/src/vulkan/runtime/vk_queue.c b/src/vulkan/runtime/vk_queue.c
-index c2b8fc1fe69..bfda4ec351c 100644
+index c2b8fc1fe69fd4e9d56d849604ea715ede92465a..bfda4ec351cfa37d6f3f5b5e597669d169b95c1a 100644
 --- a/src/vulkan/runtime/vk_queue.c
 +++ b/src/vulkan/runtime/vk_queue.c
 @@ -26,6 +26,7 @@
@@ -30835,7 +30837,7 @@ index c2b8fc1fe69..bfda4ec351c 100644
  
     if (vk_device_is_lost(queue->base.device))
 diff --git a/src/vulkan/runtime/vk_queue.h b/src/vulkan/runtime/vk_queue.h
-index ff880aa95e4..3343e999da9 100644
+index ff880aa95e44a179d0b3abecaf86fc5b63ae6c49..3343e999da9809e9c0362690563fd11907afcf69 100644
 --- a/src/vulkan/runtime/vk_queue.h
 +++ b/src/vulkan/runtime/vk_queue.h
 @@ -71,6 +71,18 @@ struct vk_queue {
@@ -30858,7 +30860,7 @@ index ff880aa95e4..3343e999da9 100644
        /** Current submit mode
         *
 diff --git a/src/vulkan/runtime/vk_sync.c b/src/vulkan/runtime/vk_sync.c
-index e5eb1346f4d..a4438bd80cf 100644
+index e5eb1346f4d1f3b14c8f6da7fc70538e19040e0f..a4438bd80cf14b62f5d2d5e3b57015d1670915ca 100644
 --- a/src/vulkan/runtime/vk_sync.c
 +++ b/src/vulkan/runtime/vk_sync.c
 @@ -100,7 +100,10 @@ vk_sync_init(struct vk_device *device,
@@ -30973,7 +30975,7 @@ index e5eb1346f4d..a4438bd80cf 100644
  }
  
 diff --git a/src/vulkan/runtime/vk_sync.h b/src/vulkan/runtime/vk_sync.h
-index bc9f1ba1ea9..1a10d5aac8b 100644
+index bc9f1ba1ea9133d50a9093c91a1d966eb01be103..1a10d5aac8b1e263101337ae638466854dae42a5 100644
 --- a/src/vulkan/runtime/vk_sync.h
 +++ b/src/vulkan/runtime/vk_sync.h
 @@ -325,8 +325,49 @@ enum vk_sync_flags {
