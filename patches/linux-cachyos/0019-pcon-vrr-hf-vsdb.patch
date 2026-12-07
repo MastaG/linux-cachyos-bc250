@@ -34,29 +34,18 @@ the existing "VRR:" lines, so drm.debug=0x2 shows the decision.
 
 
 7.3.6 (stable backport of upstream e4dca268eea6, "Restore FreeSync VCP code
-check for HDMI/PCON sinks") turns FreeSync off again for an allowlisted
-PCON whose sink has no EDID FreeSync VCP code -- which only an AMD VSDB
-gives, so every TV that this fallback is for. Measured on the test board
-(CH7218, LG G5): "PCON HF-VSDB fallback: ... fs_capable=1" followed by
-"caps result: freesync_capable=0", vrr_capable 0, no VRR in KDE. So the
-fallback marks its result (pcon_hf_vrr) and the VCP rule leaves it alone,
-as the RC patch does on 7.4.
+check for HDMI/PCON sinks") turned FreeSync off again for an allowlisted
+PCON whose sink has no EDID FreeSync VCP code, so this patch used to mark
+its result (pcon_hf_vrr) for that rule to leave alone. 7.3.8 no longer has
+the rule, so the marker is gone and only the fallback remains.
 
 ---
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 321d749..fc3dfca 100644
+index d2a27a6dd..a1ceba60c 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3884,6 +3884,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
- 				    const struct drm_edid *drm_edid, bool do_mccs)
- {
- 	int i = 0;
-+	bool pcon_hf_vrr = false;
- 	struct amdgpu_dm_connector *amdgpu_dm_connector =
- 			to_amdgpu_dm_connector(connector);
- 	struct dm_connector_state *dm_con_state = NULL;
-@@ -4053,6 +4054,58 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -4055,6 +4055,57 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  				connector->display_info.monitor_range.max_vfreq = vsdb_info.max_refresh_rate_hz;
  			}
  		}
@@ -95,7 +84,6 @@ index 321d749..fc3dfca 100644
 +				if (amdgpu_dm_connector->max_vfreq -
 +				    amdgpu_dm_connector->min_vfreq > 10) {
 +					freesync_capable = true;
-+					pcon_hf_vrr = true;
 +					amdgpu_dm_connector->pack_sdp_v1_3 = true;
 +					amdgpu_dm_connector->as_type = as_type;
 +
@@ -115,12 +103,3 @@ index 321d749..fc3dfca 100644
  	}
  
  	/*
-@@ -4075,7 +4128,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
- 	 */
- 	if (((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A && !hf_vsdb_vrr) ||
- 	     as_type == FREESYNC_TYPE_PCON_IN_WHITELIST) &&
--	    !sink->edid_caps.freesync_vcp_code)
-+	    !sink->edid_caps.freesync_vcp_code && !pcon_hf_vrr)
- 		freesync_capable = false;
- 
- 	/* Handle MCCS */

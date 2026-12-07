@@ -18,6 +18,16 @@ patches/linux-cachyos-rc/
 `patches/linux-cachyos` is applied to both `linux-cachyos-bc250` and `linux-cachyos-bore-bc250`, since `linux-cachyos` and `linux-cachyos-bore` are built from the same upstream source series.
 `patches/linux-cachyos-rc` is applied only to `linux-cachyos-rc-bc250`. The stable and BORE PKGBUILDs build `cachyos-7.3.1-1`; the RC set is regenerated against `cachyos-7.4-rc1-1` (2026-11-06).
 
+**Rebasing onto 7.3.8 (2026-12-07).** `cachyos-7.3.8-1` brings upstream `566ed98e48be`
+("drm/amdgpu: fix TLB invalidation fence handling v4", in 7.4 since rc3): the TLB-flush fence
+of a KFD VM now lives in `vm->last_tlb_inv` instead of replacing the page-table update fence.
+On 7.3.7 every gfx submission after a map change waited for that flush worker, and Ghost of
+Yotei stalled 12 s after start on every launch; on 7.3.8 it runs as on the RC kernel. Four
+patches changed, taken from git's three-way rebase of the 7.3.7 series: `0030` and `0032` now
+match their RC form (the TLB fence API is the 7.4 one), `0036` only around that, and `0019`
+lost its VCP-rule hunk because 7.3.8 no longer has that rule. The other patches are unchanged
+and still apply without fuzz.
+
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
 applied in order to a clean `cachyos-7.4-rc1-1` tree and regenerated from it, keeping

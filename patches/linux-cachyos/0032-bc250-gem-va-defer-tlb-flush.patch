@@ -30,27 +30,20 @@ Frame times did not improve (the pan frames are slow for other reasons),
 so it stays opt-in in userspace.
 ---
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 9fcdaba..45ae968 100644
+index 8872bd076..50a39a171 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -361,6 +361,15 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
+@@ -361,6 +361,8 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
  	if (unlikely(r < 0) && !drm_dev_is_unplugged(adev_to_drm(adev)))
  		dev_err(adev->dev, "failed to clear page "
  			"tables on GEM object close (%ld)\n", r);
 +	/* The BO's pages may go: no TLB entry a deferred flush left may outlive it. */
-+	{
-+		struct dma_fence *tlb = amdgpu_vm_bc250_settle(adev, vm);
-+
-+		if (tlb) {
-+			amdgpu_bo_fence(bo, tlb, true);
-+			dma_fence_put(tlb);
-+		}
-+	}
++	amdgpu_vm_bc250_settle(adev, vm);
  	if (r || !fence)
- 		goto out_unlock;
+ 		goto out_tlb;
  
-@@ -839,6 +848,13 @@ error:
- 	return dma_fence_get(ctx->vm->last_update);
+@@ -845,6 +847,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+ 	return fence;
  }
  
 +/* BC-250: AMDGPU_VM_BC250_DEFER_TLB_FLUSH is honoured (1) or ignored, every update
@@ -63,7 +56,7 @@ index 9fcdaba..45ae968 100644
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
-@@ -846,9 +862,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -852,9 +861,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  		AMDGPU_VM_EXPLICIT_SYNC | AMDGPU_VM_DELAY_UPDATE |
  		AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE |
  		AMDGPU_VM_PAGE_EXECUTABLE | AMDGPU_VM_MTYPE_MASK |
@@ -76,7 +69,7 @@ index 9fcdaba..45ae968 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -979,6 +996,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -985,6 +995,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	if (r)
  		goto error;
  
@@ -87,7 +80,7 @@ index 9fcdaba..45ae968 100644
  	switch (args->operation) {
  	case AMDGPU_VA_OP_MAP:
  		r = amdgpu_vm_bo_map(&update_ctx, bo_va, args->va_address,
-@@ -1033,6 +1054,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1039,6 +1053,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	}
  
  error:
@@ -96,10 +89,10 @@ index 9fcdaba..45ae968 100644
  	if (timeline_syncobj)
  		drm_syncobj_put(timeline_syncobj);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 7aefd7e..a6884d1 100644
+index f85247994..922600483 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1173,6 +1173,42 @@ amdgpu_vm_tlb_flush(struct amdgpu_vm_update_params *params,
+@@ -1173,6 +1173,35 @@ amdgpu_vm_tlb_flush(struct amdgpu_vm_update_params *params,
  	}
  }
  
@@ -110,39 +103,32 @@ index 7aefd7e..a6884d1 100644
 + * @vm: the VM, root PD reserved
 + *
 + * For paths that free or release memory without updating page tables.
-+ *
-+ * Returns:
-+ * The fence of the flush (the caller puts it), or NULL when none was owed.
 + */
-+struct dma_fence *amdgpu_vm_bc250_settle(struct amdgpu_device *adev,
-+					 struct amdgpu_vm *vm)
++void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm)
 +{
 +	struct amdgpu_vm_update_params params;
 +	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
-+	struct dma_fence *f;
 +
 +	if (!vm->bc250_flush_owed)
-+		return NULL;
++		return;
 +
 +	tlb_cb = kmalloc_obj(*tlb_cb);
 +	if (!tlb_cb) {
 +		/* No fence: at least make every later CS flush its VMID. */
 +		atomic64_inc(&vm->tlb_seq);
-+		return NULL;
++		return;
 +	}
 +	memset(&params, 0, sizeof(params));
 +	params.adev = adev;
 +	params.vm = vm;
 +	vm->bc250_flush_owed = false;
-+	f = dma_fence_get(vm->last_update);
-+	amdgpu_vm_tlb_flush(&params, &f, tlb_cb);
-+	return f;
++	amdgpu_vm_tlb_flush(&params, vm->last_update, tlb_cb);
 +}
 +
  /**
   * amdgpu_vm_update_range - update a range in the vm page table
   *
-@@ -1313,11 +1349,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1313,11 +1342,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		start = tmp;
  	}
  
@@ -165,14 +151,14 @@ index 7aefd7e..a6884d1 100644
  	if (params.needs_flush) {
 +		if (!unlocked)
 +			vm->bc250_flush_owed = false;
- 		amdgpu_vm_tlb_flush(&params, fence, tlb_cb);
+ 		amdgpu_vm_tlb_flush(&params, *fence, tlb_cb);
  		tlb_cb = NULL;
  	}
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 09bae62..1d6f6ed 100644
+index f07ce12b7..e50d23175 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -479,6 +479,12 @@ struct amdgpu_vm {
+@@ -480,6 +480,12 @@ struct amdgpu_vm {
  	/* Flag to indicate if VM needs a TLB fence (KFD or KGD) */
  	bool			need_tlb_fence;
  
@@ -185,17 +171,16 @@ index 09bae62..1d6f6ed 100644
  	/* Memory partition number, -1 means any partition */
  	int8_t			mem_id;
  
-@@ -551,6 +557,8 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+@@ -552,6 +558,7 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
  		     bool *emit_gds_needed);
  int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  			  struct amdgpu_vm *vm, bool immediate);
-+struct dma_fence *amdgpu_vm_bc250_settle(struct amdgpu_device *adev,
-+					 struct amdgpu_vm *vm);
++void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm);
  int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
  			  struct dma_fence **fence);
  int amdgpu_vm_delayed_free(struct amdgpu_device *adev, struct amdgpu_vm *vm);
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index e6819e6..608bcea 100644
+index e6819e615..608bceaf0 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
 @@ -904,6 +904,9 @@ struct drm_amdgpu_gem_list_handles_entry {

@@ -51,7 +51,7 @@ update context when amdgpu_gem_add_input_fence() fails in the VA ioctl.
  10 files changed, 349 insertions(+), 162 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
-index 6c657d6060d6..3ff46bb08f19 100644
+index 6c657d606..3ff46bb08 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
 @@ -887,6 +887,7 @@ static int kfd_mem_attach(struct amdgpu_device *adev, struct kgd_mem *mem,
@@ -184,7 +184,7 @@ index 6c657d6060d6..3ff46bb08f19 100644
  			dev_dbg(adev->dev,
  				"Memory eviction: handle PRT moved failed, pid %8d. Try again.\n",
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
-index a03a15cfca96..a2c953d8ab55 100644
+index a03a15cfc..a2c953d8a 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
 @@ -1125,6 +1125,7 @@ static int amdgpu_cs_vm_handling(struct amdgpu_cs_parser *p)
@@ -274,7 +274,7 @@ index a03a15cfca96..a2c953d8ab55 100644
  
  static int amdgpu_cs_sync_rings(struct amdgpu_cs_parser *p)
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_csa.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_csa.c
-index 11d70fe4f75a..e1c85e3b211b 100644
+index 11d70fe4f..e1c85e3b2 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_csa.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_csa.c
 @@ -66,6 +66,7 @@ int amdgpu_map_static_csa(struct amdgpu_device *adev, struct amdgpu_vm *vm,
@@ -342,7 +342,7 @@ index 11d70fe4f75a..e1c85e3b211b 100644
  	drm_exec_fini(&exec);
  	return r;
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_dma_buf.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_dma_buf.c
-index ccadbcf38d3f..707e6fe60352 100644
+index ccadbcf38..707e6fe60 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_dma_buf.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_dma_buf.c
 @@ -555,7 +555,7 @@ amdgpu_dma_buf_move_notify(struct dma_buf_attachment *attach)
@@ -355,7 +355,7 @@ index ccadbcf38d3f..707e6fe60352 100644
  		/* Don't pass 'ticket' to amdgpu_vm_handle_moved: we want the clear=true
  		 * path to be used otherwise we might update the PT of another process
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index cd05921aede5..67bcbcf8cf37 100644
+index df3c2c9c3..0bf5c5e50 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 @@ -50,6 +50,7 @@
@@ -394,7 +394,7 @@ index cd05921aede5..67bcbcf8cf37 100644
 +
  	drm_exec_init(&exec, DRM_EXEC_IGNORE_DUPLICATES, 0);
  	drm_exec_until_all_locked(&exec) {
- 		r = drm_exec_prepare_obj(&exec, &bo->tbo.base, 1);
+ 		r = drm_exec_prepare_obj(&exec, &bo->tbo.base, 2); /* clear_freed + last_tlb_inv */
 @@ -347,12 +352,12 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
  	if (!bo_va)
  		goto out_unlock;
@@ -410,15 +410,15 @@ index cd05921aede5..67bcbcf8cf37 100644
  	if (unlikely(r < 0) && !drm_dev_is_unplugged(adev_to_drm(adev)))
  		dev_err(adev->dev, "failed to clear page "
  			"tables on GEM object close (%ld)\n", r);
-@@ -363,6 +368,7 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
- 	dma_fence_put(fence);
+@@ -366,6 +371,7 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
+ 	amdgpu_bo_fence(bo, vm->last_tlb_inv, true);
  
  out_unlock:
 +	amdgpu_vm_update_ctx_fini(&update_ctx);
  	if (r && !drm_dev_is_unplugged(adev_to_drm(adev)))
  		dev_err(adev->dev, "leaking bo va (%ld)\n", r);
  	drm_exec_fini(&exec);
-@@ -767,8 +773,7 @@ int amdgpu_gem_metadata_ioctl(struct drm_device *dev, void *data,
+@@ -770,11 +776,11 @@ int amdgpu_gem_metadata_ioctl(struct drm_device *dev, void *data,
   * otherwise stub fence in case of error.
   */
  static struct dma_fence *
@@ -428,21 +428,16 @@ index cd05921aede5..67bcbcf8cf37 100644
  			struct amdgpu_bo_va *bo_va,
  			uint32_t operation)
  {
-@@ -776,7 +781,7 @@ amdgpu_gem_va_update_vm(struct amdgpu_device *adev,
++	struct amdgpu_vm *vm = ctx->vm;
+ 	struct dma_fence *fence;
  	int r = 0;
  
- 	/* If the VM is not ready return only a stub. */
--	if (!amdgpu_vm_ready(vm))
-+	if (!amdgpu_vm_ready(ctx->vm))
- 		return dma_fence_get_stub();
- 
- 
-@@ -787,42 +792,42 @@ amdgpu_gem_va_update_vm(struct amdgpu_device *adev,
+@@ -790,20 +796,20 @@ amdgpu_gem_va_update_vm(struct amdgpu_device *adev,
  	 * schedules GPU work. If nothing needs clearing, @fence can remain as
  	 * the original vm->last_update.
  	 */
 -	r = amdgpu_vm_clear_freed(adev, vm, &vm->last_update);
-+	r = amdgpu_vm_clear_freed(ctx, &ctx->vm->last_update);
++	r = amdgpu_vm_clear_freed(ctx, &vm->last_update);
  	if (r)
  		goto error;
  
@@ -457,46 +452,11 @@ index cd05921aede5..67bcbcf8cf37 100644
  
  	/* Always update PDEs after we touched the mappings. */
 -	r = amdgpu_vm_update_pdes(adev, vm, false);
-+	r = amdgpu_vm_update_pdes(ctx->adev, ctx->vm, false);
- 	if (r)
- 		goto error;
++	r = amdgpu_vm_update_pdes(ctx->adev, vm, false);
  
- 	if ((operation == AMDGPU_VA_OP_MAP ||
- 	     operation == AMDGPU_VA_OP_REPLACE) &&
--	    !amdgpu_vm_is_bo_always_valid(vm, bo_va->base.bo)) {
-+	    !amdgpu_vm_is_bo_always_valid(ctx->vm, bo_va->base.bo)) {
- 
- 		/*
- 		 * For MAP/REPLACE of non per-VM BOs we need to sync to both the
- 		 * bo_va->last_pt_update and vm->last_update or otherwise we
- 		 * potentially miss the PDE updates.
- 		 */
--		fence = dma_fence_unwrap_merge(vm->last_update,
-+		fence = dma_fence_unwrap_merge(ctx->vm->last_update,
- 					       bo_va->last_pt_update);
- 		if (!fence) {
- 			/* As fallback in OOM situations */
--			dma_fence_wait(vm->last_update, false);
-+			dma_fence_wait(ctx->vm->last_update, false);
- 			dma_fence_wait(bo_va->last_pt_update, false);
- 			fence = dma_fence_get_stub();
- 		}
- 	} else {
--		fence = dma_fence_get(vm->last_update);
-+		fence = dma_fence_get(ctx->vm->last_update);
- 	}
- 
- 	return fence;
-@@ -831,7 +836,7 @@ amdgpu_gem_va_update_vm(struct amdgpu_device *adev,
+ error:
  	if (r && r != -ERESTARTSYS)
- 		DRM_ERROR("Couldn't update BO_VA (%d)\n", r);
- 
--	return dma_fence_get(vm->last_update);
-+	return dma_fence_get(ctx->vm->last_update);
- }
- 
- int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
-@@ -852,6 +857,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -857,6 +863,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	struct amdgpu_bo_va *bo_va;
  	struct drm_syncobj *timeline_syncobj = NULL;
  	struct dma_fence_chain *timeline_chain = NULL;
@@ -504,7 +464,7 @@ index cd05921aede5..67bcbcf8cf37 100644
  	struct drm_exec exec;
  	uint64_t vm_size, tmp;
  	int r = 0;
-@@ -918,12 +924,16 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -923,12 +930,16 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  		abo = NULL;
  	}
  
@@ -523,7 +483,7 @@ index cd05921aede5..67bcbcf8cf37 100644
  
  	drm_exec_init(&exec, DRM_EXEC_INTERRUPTIBLE_WAIT |
  		      DRM_EXEC_IGNORE_DUPLICATES, 0);
-@@ -969,21 +979,21 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -974,21 +985,21 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  
  	switch (args->operation) {
  	case AMDGPU_VA_OP_MAP:
@@ -550,7 +510,7 @@ index cd05921aede5..67bcbcf8cf37 100644
  					     args->offset_in_bo, args->map_size,
  					     args->flags);
  		break;
-@@ -1000,7 +1010,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1005,7 +1016,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	    (!adev->debug_vm || timeline_syncobj)) {
  		struct dma_fence *fence;
  
@@ -559,7 +519,7 @@ index cd05921aede5..67bcbcf8cf37 100644
  						args->operation);
  		if (timeline_syncobj) {
  			if (!args->vm_timeline_point) {
-@@ -1024,6 +1034,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1029,6 +1040,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	dma_fence_chain_free(timeline_chain);
  	if (timeline_syncobj)
  		drm_syncobj_put(timeline_syncobj);
@@ -568,7 +528,7 @@ index cd05921aede5..67bcbcf8cf37 100644
  error_put_gobj:
  	drm_gem_object_put(gobj);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
-index 7c081b338fe2..6456f767a3e1 100644
+index 1b4d866ad..ec8c539f9 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
 @@ -1579,6 +1579,7 @@ void amdgpu_driver_postclose_kms(struct drm_device *dev,
@@ -591,7 +551,7 @@ index 7c081b338fe2..6456f767a3e1 100644
  	}
  
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_seq64.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_seq64.c
-index 21a225b0116a..910c187a34e0 100644
+index 21a225b01..910c187a3 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_seq64.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_seq64.c
 @@ -67,6 +67,7 @@ static inline u64 amdgpu_seq64_get_va_base(struct amdgpu_device *adev)
@@ -654,7 +614,7 @@ index 21a225b0116a..910c187a34e0 100644
  	fpriv->seq64_va = NULL;
  
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
-index 053ead0d690f..93e5206c954a 100644
+index 053ead0d6..93e5206c9 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
 @@ -982,6 +982,7 @@ amdgpu_userq_bo_validate(struct amdgpu_device *adev, struct drm_exec *exec,
@@ -697,7 +657,7 @@ index 053ead0d690f..93e5206c954a 100644
  		goto unlock_all;
  
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index c07f1115f654..1c3c8b2e3a2a 100644
+index 33ed75327..f9f7d138f 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 @@ -400,6 +400,35 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
@@ -1262,9 +1222,9 @@ index c07f1115f654..1c3c8b2e3a2a 100644
  	INIT_KFIFO(vm->faults);
  	spin_lock_init(&vm->stats_lock);
  
-@@ -2793,7 +2838,7 @@ void amdgpu_vm_fini(struct amdgpu_device *adev, struct amdgpu_vm *vm)
- 	dma_fence_unlock_irqrestore(vm->last_tlb_flush, flags);
- 	dma_fence_put(vm->last_tlb_flush);
+@@ -2796,7 +2841,7 @@ void amdgpu_vm_fini(struct amdgpu_device *adev, struct amdgpu_vm *vm)
+ 	dma_fence_put(vm->last_seq_flush);
+ 	dma_fence_put(vm->last_tlb_inv);
  
 -	list_for_each_entry_safe(mapping, tmp, &vm->freed, list) {
 +	list_for_each_entry_safe(mapping, tmp, &vm->delayed_freed, list) {
@@ -1272,7 +1232,7 @@ index c07f1115f654..1c3c8b2e3a2a 100644
  			amdgpu_vm_prt_fini(adev, vm);
  			prt_fini_needed = false;
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index d32183cd9e0f..6c4caf6bfa0f 100644
+index 7e60c7779..7963a0859 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 @@ -262,6 +262,39 @@ struct amdgpu_task_info {
@@ -1324,7 +1284,7 @@ index d32183cd9e0f..6c4caf6bfa0f 100644
  
  	/* contains the page directory */
  	struct amdgpu_vm_bo_base     root;
-@@ -516,9 +549,9 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+@@ -517,9 +550,9 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
  		     bool *emit_gds_needed);
  int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  			  struct amdgpu_vm *vm, bool immediate);
@@ -1336,7 +1296,7 @@ index d32183cd9e0f..6c4caf6bfa0f 100644
  int amdgpu_vm_handle_moved(struct amdgpu_device *adev,
  			   struct amdgpu_vm *vm,
  			   struct ww_acquire_ctx *ticket);
-@@ -535,7 +568,7 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -536,7 +569,7 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  			   uint64_t offset, uint64_t vram_base,
  			   struct ttm_resource *res, dma_addr_t *pages_addr,
  			   struct dma_fence **fence);
@@ -1345,7 +1305,7 @@ index d32183cd9e0f..6c4caf6bfa0f 100644
  			struct amdgpu_bo_va *bo_va,
  			bool clear);
  bool amdgpu_vm_evictable(struct amdgpu_bo *bo);
-@@ -551,24 +584,25 @@ struct amdgpu_bo_va *amdgpu_vm_bo_find(struct amdgpu_vm *vm,
+@@ -552,24 +585,25 @@ struct amdgpu_bo_va *amdgpu_vm_bo_find(struct amdgpu_vm *vm,
  struct amdgpu_bo_va *amdgpu_vm_bo_add(struct amdgpu_device *adev,
  				      struct amdgpu_vm *vm,
  				      struct amdgpu_bo *bo);
@@ -1377,7 +1337,7 @@ index d32183cd9e0f..6c4caf6bfa0f 100644
  		      struct amdgpu_bo_va *bo_va);
  void amdgpu_vm_adjust_size(struct amdgpu_device *adev, uint32_t min_vm_size,
  			   uint32_t fragment_size_default, unsigned max_level,
-@@ -624,6 +658,40 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
+@@ -625,6 +659,40 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
  
  bool amdgpu_vm_is_bo_always_valid(struct amdgpu_vm *vm, struct amdgpu_bo *bo);
  
