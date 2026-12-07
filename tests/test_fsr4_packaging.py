@@ -537,9 +537,6 @@ class KernelPatchSetTests(unittest.TestCase):
             "7.4 adds update-context callers 7.3 does not have (amdgpu_ualink.c, "
             "the amdgpu_gem.c evf error path) and a TLB invalidation fence in "
             "amdgpu_gem_va_update_vm",
-        "bc250-gem-va-defer-tlb-flush.patch":
-            "7.3's amdgpu_vm_tlb_flush takes a fence pointer and has no last_tlb_inv, so "
-            "there the settle helper returns its flush fence and GEM close fences the BO with it",
         "amdgpu-vm-keep-partial-unmap-remainders.patch":
             "7.4-rc5 dropped the partial-unmap clamp (upstream 8b899b15cb3f), so the RC patch "
             "adds it back; 7.3 still has it and the stable patch only re-indents it",
@@ -1551,15 +1548,27 @@ class Bc250FixesPackageTests(unittest.TestCase):
         # (container) mount alone.
         rule = [l for l in (self.PKG / "bc250-fixes.tmpfiles").read_text().splitlines()
                 if l and not l.startswith("#")]
-        self.assertEqual(rule, ["L /run/host - - - - /"])
+        self.assertIn("L /run/host - - - - /", rule)
         pkgbuild = (self.PKG / "PKGBUILD").read_text()
         self.assertIn("/usr/lib/tmpfiles.d/bc250-fixes.conf", pkgbuild)
         self.assertIn("install=bc250-fixes.install", pkgbuild)
         self.assertIn("systemd-tmpfiles --create", (self.PKG / "bc250-fixes.install").read_text())
 
+    def test_mglru_min_ttl_is_zero(self):
+        # CachyOS builds min_ttl_ms = 100: kswapd then OOM-kills games with memory free.
+        rule = [l for l in (self.PKG / "bc250-fixes.tmpfiles").read_text().splitlines()
+                if l and not l.startswith("#")]
+        self.assertIn("w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0", rule)
+
+    def test_compaction_leaves_locked_pages_alone(self):
+        # Kyty locks the guest ranges the GPU reads; compaction must not move them.
+        sysctl = (self.PKG / "bc250-fixes.sysctl").read_text()
+        self.assertIn("vm.compact_unevictable_allowed = 0", sysctl)
+        self.assertIn("/usr/lib/sysctl.d/90-bc250-fixes.conf", (self.PKG / "PKGBUILD").read_text())
+
     def test_the_build_script_copies_every_source_file(self):
         build = (ROOT / "scripts/build-bc250-fixes-package.sh").read_text()
-        for name in ("bc250-fixes.sh", "bc250-fixes.hook", "bc250-fixes.tmpfiles", "bc250-fixes.install"):
+        for name in ("bc250-fixes.sh", "bc250-fixes.hook", "bc250-fixes.tmpfiles", "bc250-fixes.install", "bc250-fixes.sysctl"):
             with self.subTest(name=name):
                 self.assertIn(name, build)
 
