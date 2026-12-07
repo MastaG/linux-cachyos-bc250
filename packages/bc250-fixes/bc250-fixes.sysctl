@@ -1,0 +1,6 @@
+# KytyPS5-Native locks the guest memory ranges the GPU reads through render-node
+# userptr buffers (mlock2), so their pages are not migrated while gfx work uses
+# them: a migration evicts the title's KFD queues while a gfx job waits for them,
+# and the GPU stalls without a fault. Compaction moves locked pages too unless
+# this is 0.
+vm.compact_unevictable_allowed = 0

@@ -1,4 +1,4 @@
-# Create /run/host now instead of waiting for the next boot.
+# Apply the tmpfiles entries now (/run/host, min_ttl_ms) instead of waiting for the next boot.
 apply_tmpfiles() {
     command -v systemd-tmpfiles >/dev/null 2>&1 \
         && systemd-tmpfiles --create /usr/lib/tmpfiles.d/bc250-fixes.conf >/dev/null 2>&1 || true
@@ -14,13 +14,21 @@ enable_ksoftirqd_rt() {
     systemctl start bc250-ksoftirqd-rt.service >/dev/null 2>&1 || true
 }
 
+# Apply the sysctl now instead of waiting for the next boot.
+apply_sysctl() {
+    command -v sysctl >/dev/null 2>&1 \
+        && sysctl -q -p /usr/lib/sysctl.d/90-bc250-fixes.conf >/dev/null 2>&1 || true
+}
+
 post_install() {
     apply_tmpfiles
+    apply_sysctl
     enable_ksoftirqd_rt
 }
 
 post_upgrade() {
     apply_tmpfiles
+    apply_sysctl
     if [ "$(vercmp "$2" 1-5)" -lt 0 ]; then
         enable_ksoftirqd_rt
     fi

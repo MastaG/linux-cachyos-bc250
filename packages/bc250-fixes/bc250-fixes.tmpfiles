@@ -6,3 +6,10 @@
 # host. Only created when /run/host is absent, so a real container mount is left
 # alone. Remove this file once Steam builds the path correctly.
 L /run/host - - - - /
+
+# The CachyOS kernel builds MGLRU with min_ttl_ms = 100 (upstream: 0). Above 0,
+# kswapd calls the OOM killer when it cannot keep a generation that young, even
+# with memory free: on a BC-250 it killed KytyPS5-Native (Ghost of Yotei) about
+# 8 s after start, on every launch, with gigabytes available. 0 turns that
+# thrashing guard off, as in the upstream kernel.
+w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0

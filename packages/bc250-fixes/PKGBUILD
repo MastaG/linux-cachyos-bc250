@@ -8,8 +8,8 @@
 # systems pick it up on the next update.
 pkgname=bc250-fixes
 pkgver=1
-pkgrel=5
-pkgdesc="Small BC-250 corrections for other packages, applied by a pacman hook (Return to Gaming Mode shortcut, Steam beta tool path, steamos-manager removal, ksoftirqd above real-time game threads)"
+pkgrel=6
+pkgdesc="Small BC-250 corrections for other packages, applied by a pacman hook (Return to Gaming Mode shortcut, Steam beta tool path, steamos-manager removal, ksoftirqd above real-time game threads, MGLRU min_ttl_ms 0, no compaction of locked pages)"
 arch=('any')
 url="https://github.com/MastaG/linux-cachyos-bc250"
 license=('GPL-2.0-only')
@@ -18,8 +18,10 @@ install=bc250-fixes.install
 source=('bc250-fixes.sh'
         'bc250-fixes.hook'
         'bc250-fixes.tmpfiles'
-        'bc250-ksoftirqd-rt.service')
+        'bc250-ksoftirqd-rt.service'
+        'bc250-fixes.sysctl')
 sha256sums=('SKIP'
+            'SKIP'
             'SKIP'
             'SKIP'
             'SKIP')
@@ -33,4 +35,6 @@ package() {
         "$pkgdir/usr/lib/tmpfiles.d/bc250-fixes.conf"
     install -Dm644 "$srcdir/bc250-ksoftirqd-rt.service" \
         "$pkgdir/usr/lib/systemd/system/bc250-ksoftirqd-rt.service"
+    install -Dm644 "$srcdir/bc250-fixes.sysctl" \
+        "$pkgdir/usr/lib/sysctl.d/90-bc250-fixes.conf"
 }
