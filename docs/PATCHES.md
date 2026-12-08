@@ -67,7 +67,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-one BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` and `bc250-kfd-align-dword.patch` is `0040`:
+The stable and BORE kernels carry these forty-two BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040` and `bc250-hdr10plus-vsif.patch` is `0041`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -111,9 +111,10 @@ The stable and BORE kernels carry these forty-one BC-250 patches in `patches/lin
 0039-amdgpu-dm-rgba8888.patch
 0040-amdgpu-vm-keep-huge-remainder.patch
 0041-bc250-kfd-align-dword.patch
+0042-bc250-hdr10plus-vsif.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix and the alignment mode numbered `0039` and `0040`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode and the HDR10+ packet numbered `0039`, `0040` and `0041`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -158,6 +159,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0038-bc250-vm-live-flush-ack.patch
 0039-amdgpu-vm-keep-huge-remainder.patch
 0040-bc250-kfd-align-dword.patch
+0041-bc250-hdr10plus-vsif.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -276,6 +278,20 @@ already holds when the policy was set (it did so only when that failed). KytyPS5
 `KYTY_NATIVE_GPU_PS5_REGS=...,align`. On board1 (7.3.8) six titles ran with it: Kyty's KFD and gfx VMIDs in
 DWORD, every other VMID UNALIGNED, UNALIGNED again on the gfx VMID after exit.
 
+`bc250-hdr10plus-vsif.patch` lets a compositor send HDR10+ dynamic metadata over DisplayPort. A TV behind
+a DP to HDMI 2.1 converter (the BC-250's CH7218) switches to HDR10+ and tone-maps per scene only when the
+HDR10+ vendor InfoFrame (IEEE OUI `90-84-8B`) accompanies the static HDR10 metadata, and Linux had no way to
+send it, so such TVs fall back to plain HDR10. The patch adds a generic SDP slot (6) to the DP stream encoder
+for one 27-byte VSIF (header `00 81 1d 4c`), sent only while HDR10 static metadata is valid on the stream; a
+connector blob property `BC250_HDR10PLUS_VSIF` (27 bytes, OUI checked, reference counted in the connector
+state), whose changes take the same fast path as an HDR metadata change (the info frames are rebuilt, no
+modeset); and `amdgpu.bc250_hdr10plus_vsif` (54 hex digits), a fixed payload used while no blob is set. **Off
+by default**: with no blob and an empty parameter nothing is programmed and the stream is exactly as before.
+The property is amdgpu-private and DP only. Each payload change is logged at `drm.debug=0x2`. The layout of
+the nine percentile entries was checked against one reference payload, not against the HDR10+ specification.
+The payload comes from the compositor; a gamescope patch (GPU histogram of the final frame, rate limited)
+produces it per frame and is linked from the pull request. Tested on one BC-250 with a Hisense U8N.
+
 `amdgpu-dm-rgba8888.patch` (stable set only) backports two upstream fixes from
 7.4 (Harry Wentland, `drm/amd/display: Add RGBA8888 surface pixel format support`
 and `Fix DCE crossbar for RGBA8888 surface format`, both tagged for stable). amdgpu
@@ -283,7 +299,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-one patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-two patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
