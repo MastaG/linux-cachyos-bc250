@@ -67,7 +67,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039`:
+The stable and BORE kernels carry these forty-one BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` and `bc250-kfd-align-dword.patch` is `0040`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -110,9 +110,10 @@ The stable and BORE kernels carry these forty BC-250 patches in `patches/linux-c
 0038-bc250-vm-live-flush-ack.patch
 0039-amdgpu-dm-rgba8888.patch
 0040-amdgpu-vm-keep-huge-remainder.patch
+0041-bc250-kfd-align-dword.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix numbered `0039`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix and the alignment mode numbered `0039` and `0040`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -156,6 +157,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0037-bc250-gem-huge-fault.patch
 0038-bc250-vm-live-flush-ack.patch
 0039-amdgpu-vm-keep-huge-remainder.patch
+0040-bc250-kfd-align-dword.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -259,6 +261,21 @@ turns it off; KytyPS5-Native reads it and skips its own remap of the kept part. 
 `bc250_kept_rewrites` count the windows found and written. On board1 (7.3.7) the game crashed in one of two
 starts without it and in none of five with it, with 6,000-8,000 such windows per start, every one written.
 
+`bc250-kfd-align-dword.patch` lets one process ask for `SH_MEM_CONFIG.ALIGNMENT_MODE = DWORD` on its own
+VMIDs. amdgpu and KFD program every VMID UNALIGNED, and on the BC-250 a buffer atomic at an address that is
+not a multiple of four then halts its wave: no fault, the queue hangs until a reset. PS5 titles issue such
+atomics and expect the dword below, which DWORD mode gives in hardware. Because DWORD applies to every access
+of a VMID it is per process, never global. On the KFD side `SET_MEMORY_POLICY` with
+`KFD_PROC_FLAG_BC250_ALIGN_DWORD` (bit 31 of `misc_process_flag`) puts it in the process's own
+`sh_mem_config`, which KFD loads at every VMID assignment and runlist map; `amdgpu.bc250_kfd_align_dword`
+(read-only, Y) marks a kernel that honours the flag. On the GFX hub `AMDGPU_VM_OP_BC250_ALIGN` (`0xbc26`,
+next to the live flush's `0xbc25`) sets it on the VM's reserved VMID only; amdgpu writes it again at init,
+resume and after a GPU reset, and unreserving the VMID or closing the VM puts UNALIGNED back. Without the
+flag or the op nothing changes. The patch also makes `set_cache_memory_policy()` program a VMID the process
+already holds when the policy was set (it did so only when that failed). KytyPS5-Native uses both with
+`KYTY_NATIVE_GPU_PS5_REGS=...,align`. On board1 (7.3.8) six titles ran with it: Kyty's KFD and gfx VMIDs in
+DWORD, every other VMID UNALIGNED, UNALIGNED again on the gfx VMID after exit.
+
 `amdgpu-dm-rgba8888.patch` (stable set only) backports two upstream fixes from
 7.4 (Harry Wentland, `drm/amd/display: Add RGBA8888 surface pixel format support`
 and `Fix DCE crossbar for RGBA8888 surface format`, both tagged for stable). amdgpu
@@ -266,7 +283,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it and `0040` the stable set is forty patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-one patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default

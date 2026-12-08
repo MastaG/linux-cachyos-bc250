@@ -549,6 +549,9 @@ class KernelPatchSetTests(unittest.TestCase):
         "bc250-gem-huge-fault.patch":
             "7.4's amdgpu_gem_fault holds a runtime-PM reference around the fault, so the RC "
             "patch takes one around the 2 MiB fault too; 7.3's has none",
+        "bc250-kfd-align-dword.patch":
+            "7.3's VMID manager is struct amdgpu_vmid_mgr bounded by num_ids (7.4: amdgpu_kq_vmid_mgr "
+            "with a vmid_mask bitmap)",
     }
 
     @staticmethod
