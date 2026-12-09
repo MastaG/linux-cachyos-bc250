@@ -1,6 +1,6 @@
-From 3684336a26cf7e2cc4662785819eff4690570b1e Mon Sep 17 00:00:00 2001
+From f6e98ca7cb00994c6fec9831c91670d76c3c60de Mon Sep 17 00:00:00 2001
 From: van-i0 <21044495+van-i0@users.noreply.github.com>
-Date: Tue, 8 Dec 2026 20:16:59 +0100
+Date: Wed, 9 Dec 2026 19:05:40 +0100
 Subject: [PATCH] drm/amd/display: Send HDR10+ dynamic metadata (VSIF) per
  frame over DP
 
@@ -16,15 +16,18 @@ sun clip with the fixed HDR10 metadata).
 - Add a generic SDP slot (6) to the DP stream encoder that carries one
   27-byte HDR10+ VSIF (SDP header 00 81 1d 4c, payload = OUI + 24 bytes),
   sent only while HDR10 static metadata is valid on the stream.
-- Add the amdgpu.bc250_hdr10plus_vsif module parameter: a fixed payload
-  (54 hex digits) used when no per-frame payload is set.
+- Add the amdgpu.bc250_hdr10plus_vsif module parameter (0444, set at
+  load time): a fixed payload (54 hex digits) used when no per-frame
+  payload is set.
 - Add a connector blob property, BC250_HDR10PLUS_VSIF (27 bytes, OUI
   checked), stored in dm_connector_state with proper blob refcounting
   across duplicate/destroy/reset. In the atomic commit tail, a payload
   that differs from the stream's is copied to the stream and
   handled like an HDR metadata change (stream_update.hdr_static_metadata),
   which rebuilds and reprograms the info frames on the fast update path.
-  Blob 0 falls back to the module parameter payload. Every payload change
+  A new stream (modeset, e.g. HDR turned on) takes the blob when it is
+  created in dm_update_crtc_state. Blob 0 falls back to the module
+  parameter payload. Every payload change
   is logged at drm.debug=0x2 (drm_dbg_driver), silent otherwise.
 
 The payload content is produced by the compositor (gamescope patch:
@@ -46,18 +49,18 @@ other HDR10+ VSIF work) would be the upstream shape. Only DP is covered.
 
 Signed-off-by: van-i0 <21044495+van-i0@users.noreply.github.com>
 ---
- .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c | 17 +++++
+ .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c | 30 +++++++++
  .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h |  1 +
- .../display/amdgpu_dm/amdgpu_dm_connector.c   | 44 +++++++++++-
+ .../display/amdgpu_dm/amdgpu_dm_connector.c   | 47 ++++++++++++-
  .../gpu/drm/amd/display/dc/core/dc_resource.c | 67 +++++++++++++++++++
  drivers/gpu/drm/amd/display/dc/dc_stream.h    |  2 +
  .../dc/dio/dcn10/dcn10_stream_encoder.c       | 16 +++++
  .../dc/dio/dcn10/dcn10_stream_encoder.h       |  1 +
  .../amd/display/dc/inc/hw/stream_encoder.h    |  2 +
- 8 files changed, 149 insertions(+), 1 deletion(-)
+ 8 files changed, 165 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index a3f03c206..f6bb71344 100644
+index a3f03c206..0d7bb286e 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 @@ -5685,6 +5685,23 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
@@ -84,6 +87,26 @@ index a3f03c206..f6bb71344 100644
  		if (!scaling_changed && !abm_changed && !hdr_changed && !output_color_space_changed)
  			continue;
  
+@@ -6066,6 +6083,19 @@ static int dm_update_crtc_state(struct amdgpu_display_manager *dm,
+ 		if (ret)
+ 			goto fail;
+ 
++		/*
++		 * BC-250: a new stream starts without the HDR10+ VSIF payload and
++		 * the commit tail only copies it on non-modeset commits, so carry
++		 * the connector blob over here (HDR on is itself a modeset).
++		 */
++		if (dm_new_conn_state->bc250_h10p_blob &&
++		    dm_new_conn_state->bc250_h10p_blob->length == sizeof(new_stream->bc250_h10p)) {
++			memcpy(new_stream->bc250_h10p,
++			       dm_new_conn_state->bc250_h10p_blob->data,
++			       sizeof(new_stream->bc250_h10p));
++			new_stream->bc250_h10p_valid = true;
++		}
++
+ 		/*
+ 		 * If we already removed the old stream from the context
+ 		 * (and set the new stream to NULL) then we can't reuse
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
 index 5cadceae5..e3831d9c0 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
@@ -97,14 +120,17 @@ index 5cadceae5..e3831d9c0 100644
  
  #define to_dm_connector_state(x)\
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index a1ceba60c..fa0fd82db 100644
+index a1ceba60c..063f871d3 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -1814,6 +1814,16 @@ amdgpu_dm_connector_detect(struct drm_connector *connector, bool force)
+@@ -1814,6 +1814,19 @@ amdgpu_dm_connector_detect(struct drm_connector *connector, bool force)
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_detect);
  
-+/* BC-250: per-frame HDR10+ VSIF payload (27 bytes: OUI 8b 84 90 + 24) */
++/*
++ * BC-250: per-frame HDR10+ VSIF payload (27 bytes: OUI 8b 84 90 + 24).
++ * Created once, with the first device's drm_device: fine for a single-GPU board.
++ */
 +static struct drm_property *bc250_h10p_prop;
 +
 +static void bc250_connector_destroy_state(struct drm_connector *connector,
@@ -117,7 +143,7 @@ index a1ceba60c..fa0fd82db 100644
  int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
  					    struct drm_connector_state *connector_state,
  					    struct drm_property *property,
-@@ -1875,6 +1885,24 @@ int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
+@@ -1875,6 +1888,24 @@ int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
  			dm_new_state->abm_level = val;
  		}
  		ret = 0;
@@ -142,7 +168,7 @@ index a1ceba60c..fa0fd82db 100644
  	}
  
  	return ret;
-@@ -1925,6 +1953,9 @@ int amdgpu_dm_connector_atomic_get_property(struct drm_connector *connector,
+@@ -1925,6 +1956,9 @@ int amdgpu_dm_connector_atomic_get_property(struct drm_connector *connector,
  			*val = (dm_state->abm_level != ABM_LEVEL_IMMEDIATE_DISABLE) ?
  				dm_state->abm_level : 0;
  		ret = 0;
@@ -152,7 +178,7 @@ index a1ceba60c..fa0fd82db 100644
  	}
  
  	return ret;
-@@ -1999,6 +2030,8 @@ void amdgpu_dm_connector_funcs_reset(struct drm_connector *connector)
+@@ -1999,6 +2033,8 @@ void amdgpu_dm_connector_funcs_reset(struct drm_connector *connector)
  	if (connector->state)
  		__drm_atomic_helper_connector_destroy_state(connector->state);
  
@@ -161,7 +187,7 @@ index a1ceba60c..fa0fd82db 100644
  	kfree(old_state);
  
  	__drm_atomic_helper_connector_reset(connector, &state->base);
-@@ -2043,6 +2076,8 @@ amdgpu_dm_connector_atomic_duplicate_state(struct drm_connector *connector)
+@@ -2043,6 +2079,8 @@ amdgpu_dm_connector_atomic_duplicate_state(struct drm_connector *connector)
  	new_state->underscan_vborder = state->underscan_vborder;
  	new_state->vcpi_slots = state->vcpi_slots;
  	new_state->pbn = state->pbn;
@@ -170,7 +196,7 @@ index a1ceba60c..fa0fd82db 100644
  	return &new_state->base;
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_atomic_duplicate_state);
-@@ -2123,7 +2158,7 @@ static const struct drm_connector_funcs amdgpu_dm_connector_funcs = {
+@@ -2123,7 +2161,7 @@ static const struct drm_connector_funcs amdgpu_dm_connector_funcs = {
  	.fill_modes = drm_helper_probe_single_connector_modes,
  	.destroy = amdgpu_dm_connector_destroy,
  	.atomic_duplicate_state = amdgpu_dm_connector_atomic_duplicate_state,
@@ -179,7 +205,7 @@ index a1ceba60c..fa0fd82db 100644
  	.atomic_set_property = amdgpu_dm_connector_atomic_set_property,
  	.atomic_get_property = amdgpu_dm_connector_atomic_get_property,
  	.late_register = amdgpu_dm_connector_late_register,
-@@ -3342,6 +3377,13 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
+@@ -3342,6 +3380,13 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
  	    connector_type == DRM_MODE_CONNECTOR_DisplayPort ||
  	    connector_type == DRM_MODE_CONNECTOR_eDP) {
  		drm_connector_attach_hdr_output_metadata_property(&aconnector->base);
@@ -194,7 +220,7 @@ index a1ceba60c..fa0fd82db 100644
  		if (!aconnector->mst_root) {
  			drm_connector_attach_vrr_capable_property(&aconnector->base);
 diff --git a/drivers/gpu/drm/amd/display/dc/core/dc_resource.c b/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
-index eb7331567..6fbea0806 100644
+index eb7331567..d17235210 100644
 --- a/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
 +++ b/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
 @@ -23,6 +23,8 @@
@@ -219,7 +245,7 @@ index eb7331567..6fbea0806 100644
 + * is rebuilt whenever the stream's info frames are rebuilt (e.g. an HDR toggle).
 + */
 +static char *bc250_hdr10plus_vsif;
-+module_param_named(bc250_hdr10plus_vsif, bc250_hdr10plus_vsif, charp, 0644);
++module_param_named(bc250_hdr10plus_vsif, bc250_hdr10plus_vsif, charp, 0444);
 +MODULE_PARM_DESC(bc250_hdr10plus_vsif,
 +	"HDR10+ VSIF payload (27 bytes as 54 hex digits, starts 8b8490) sent as a DP InfoFrame SDP while HDR10 is active; empty = off");
 +
