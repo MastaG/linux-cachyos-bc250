@@ -930,6 +930,10 @@ Each of these is genuinely optional; the defaults are fine.
 - **[4K120 at 4:4:4 over HDMI 2.1](docs/HDMI.md#4k120-at-444-over-an-hdmi-21-adapter)** —
   on by default; `amdgpu.bc250_hdmi21=0` switches DSC and HDMI 2.1 PCON
   negotiation off. Only does anything with an active DP→HDMI 2.1 FRL adapter.
+- **[HDR10+ dynamic metadata](docs/HDMI.md#hdr10-dynamic-metadata-opt-in)** —
+  off by default; lets a compositor send HDR10+ per-frame metadata to an HDR10+
+  TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
+  or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
 - **[AMDGPU scheduler tuning](#optional-amdgpu-scheduler-tuning)** — `sched_policy=2`
   helps some systems and hurts others. Workload-dependent; measure it.
 - **[GPU telemetry cache](docs/PATCHES.md#gpu-telemetry-cache-tunables)** — tunables for
@@ -1074,7 +1078,7 @@ The BC-250 VRM and GDDR6 drivers work much the same way, except that they follow
 | [docs/PATCHES.md](docs/PATCHES.md) | Every kernel and Mesa patch, 4K120 over DSC, the 40 CU unlock, APU telemetry layouts |
 | [docs/FSR4-PROTON.md](docs/FSR4-PROTON.md) | How the FSR4 Proton packages are pinned and built |
 | [docs/ROCM.md](docs/ROCM.md) | Experimental ROCm / KFD support |
-| [docs/HDMI.md](docs/HDMI.md) | HDMI 2.1 adapters: 4K120 at 4:4:4, adapter fixes, VRR, UGREEN firmware |
+| [docs/HDMI.md](docs/HDMI.md) | HDMI 2.1 adapters: 4K120 at 4:4:4, adapter fixes, VRR, HDR10+, UGREEN firmware |
 | [docs/AI.md](docs/AI.md) | Local AI: a chat LLM (Qwen3.8-27B) and image generation (ComfyUI) |
 | [docs/BUILDING.md](docs/BUILDING.md) | CI, ccache, the self-hosted runner, published assets, local builds, signing |
 

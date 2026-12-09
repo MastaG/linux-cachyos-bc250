@@ -2,8 +2,8 @@
 
 The BC-250 only has DisplayPort; HDMI 2.1 TVs need an active DP-to-HDMI 2.1
 adapter. This page covers getting 4K120 with full colour through one, the fixes
-for adapters that lose the picture, VRR, and the optional UGREEN firmware
-package. Kernel parameters mentioned here go on the kernel command line, like
+for adapters that lose the picture, VRR, HDR10+ dynamic metadata, and the
+optional UGREEN firmware package. Kernel parameters mentioned here go on the kernel command line, like
 the ones in the [README](../README.md).
 
 ## 4K120 at 4:4:4 over an HDMI 2.1 adapter
@@ -272,6 +272,92 @@ If instead 4K120 is black or garbled, the adapter's firmware genuinely cannot
 decode DSC: drop the parameter, you are back to 4:2:2. Either outcome is
 useful to know — tell us which you got and the adapter's firmware version
 (`sudo dmesg | grep pcon_force_dsc` prints it).
+
+---
+
+## HDR10+ dynamic metadata (opt-in)
+
+**Off by default. Only useful with an HDR10+ TV, and only with a compositor that
+sends the metadata.**
+
+### What it does
+
+HDR10 sends the TV one fixed description of the whole game or film: how bright
+the brightest pixel can get, and the average. HDR10+ adds a small packet with
+**every frame** that describes that scene (its average brightness and a
+brightness histogram), so the TV can tone-map each scene on its own. Bright
+skies and the sun keep their detail instead of clipping white.
+
+The TV only switches to its HDR10+ mode, and shows the HDR10+ badge, when that
+packet (the HDR10+ vendor-specific InfoFrame, IEEE OUI `90-84-8B`) arrives next
+to the normal HDR10 metadata. Linux had no way to send it, so an HDR10+ TV
+behind the BC-250 always fell back to plain HDR10. All three kernels now carry
+a patch that can send it over DisplayPort.
+
+### Does this apply to you?
+
+All of these have to be true:
+
+- your TV supports **HDR10+** (Samsung, Hisense, TCL, Panasonic and Philips
+  sets often do; LG and Sony TVs do not);
+- you use an **active DP→HDMI 2.1 converter** that passes the packet on (tested:
+  a CH7218-based adapter). A passive DP++ cable does not;
+- **HDR is on** in the game or desktop. The packet is only sent while HDR10
+  metadata is active on the output.
+
+If your TV is HDR10 only, nothing changes for you. Many TVs also do their own
+dynamic tone mapping on plain HDR10, which can be good enough.
+
+### How the metadata gets to the TV
+
+The kernel only **carries** the packet; something has to work out its contents
+from the picture. Two ways:
+
+1. **Per frame, from the compositor (the real HDR10+).** A compositor writes the
+   27-byte packet into the connector property `BC250_HDR10PLUS_VSIF` whenever the
+   scene changes. The kernel updates it without a mode change. **Stock gamescope
+   and KDE do not do this.** The contributor's experimental gamescope patch does:
+   it builds a brightness histogram of each finished frame on the GPU, and you
+   turn it on with `GAMESCOPE_HDR10PLUS_DYNAMIC=1`. It is linked from
+   [pull request #25](https://github.com/MastaG/linux-cachyos-bc250/pull/25) and
+   is **not** part of our packages.
+2. **One fixed packet, from a kernel parameter.**
+   `amdgpu.bc250_hdr10plus_vsif=<54 hex digits>` sets a 27-byte packet (the
+   OUI plus 24 bytes) that is used whenever no compositor has set one. It can
+   only be set at boot. It makes the TV switch to HDR10+, but with metadata that
+   never changes, so it is only useful for testing.
+
+Without either, the kernel sends nothing extra and the output is exactly as
+before.
+
+### Checking it
+
+```bash
+ls /sys/module/amdgpu/parameters/bc250_hdr10plus_vsif   # exists = the kernel has the patch
+```
+
+With `drm.debug=0x2` on the kernel command line, every payload change is
+logged:
+
+```bash
+sudo dmesg | grep -i hdr10
+```
+
+On the TV itself, the HDR10+ badge or info screen shows whether it switched
+mode.
+
+### Limits
+
+- DisplayPort only. That covers the BC-250, which has no HDMI output of its own.
+- The property is specific to amdgpu, so only a compositor patched for it can use
+  it.
+- The layout of the histogram entries was checked against one reference
+  packet, not against the HDR10+ specification. Treat it as an experiment, not as
+  a certified HDR10+ encoder.
+- Tested on one BC-250 with a Hisense U8N through a CH7218 adapter.
+
+Contributed by **van-i0**. Technical detail is in
+[docs/PATCHES.md](PATCHES.md).
 
 ---
 
