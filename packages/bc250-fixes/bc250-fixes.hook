@@ -9,12 +9,16 @@
 #                     never reads, so "Switch to Desktop" bounces back to Steam
 #                     (matched two-board test, 2026-10-22). Deferred through
 #                     systemd-run, because a hook cannot run pacman itself
+#   scx-scheds        scx_lavd's Auto mode gets --no-futex-boost in
+#                     /etc/scx_loader.toml (no futex BPF hooks), unless the user
+#                     configured lavd there already
 
 [Trigger]
 Operation = Install
 Operation = Upgrade
 Type = Package
 Target = cachyos-handheld
+Target = scx-scheds
 Target = bc250-fixes
 
 [Action]

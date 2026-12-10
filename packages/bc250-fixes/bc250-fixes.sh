@@ -49,4 +49,31 @@ if [ -x "$PACMAN" ] && [ -x "$RUNNER" ] && "$PACMAN" -Qq steamos-manager >/dev/n
         || printf 'WARNING: bc250-fixes could not schedule the removal; run: pacman -Rns steamos-manager\n' >&2
 fi
 
+# scx_lavd (the sched_ext scheduler scx_loader starts at boot) boosts futex holders
+# through seven BPF trampolines on the kernel's futex wait/wake paths. On a BC-250
+# running KytyPS5-Native that costs more than it gives: every sleep and wake of a
+# PS5 game's job threads goes through them (lavd's BPF was 3.0% of all CPU time in
+# a dense city drive, 2.4% without the boost, and the drive felt the same or
+# better, 2026-12-10). Worse, a guest thread preempted inside one of those
+# trampolines by a real-time guest thread pinned to the same CPU can never run
+# again (BPF runs migration-disabled): Wolverine froze that way after about two
+# hours, with an RCU stall behind it (2026-12-08). --no-futex-boost removes the
+# trampolines. Added to lavd's Auto mode (scx_loader's default mode) in
+# /etc/scx_loader.toml, which no package owns. Only when the installed scx_lavd
+# knows the flag (its --help goes to stderr), and only when the file has no [scheds.scx_lavd] section yet, so
+# a section the user wrote is never touched. Takes effect at the next scx_loader
+# start (boot); "scxctl restart" applies it now. Paths overridable for the tests.
+SCX_CONF="${BC250_SCX_CONF:-/etc/scx_loader.toml}"
+LAVD="${BC250_SCX_LAVD:-/usr/bin/scx_lavd}"
+if [ -x "$LAVD" ] && "$LAVD" --help 2>&1 | grep -q -- '--no-futex-boost' \
+    && ! grep -q '^[[:space:]]*\[scheds\.["'"'"']\{0,1\}scx_lavd["'"'"']\{0,1\}\]' "$SCX_CONF" 2>/dev/null; then
+    printf '==> bc250-fixes: scx_lavd without futex boosting (%s)\n' "$SCX_CONF"
+    {
+        [ -s "$SCX_CONF" ] && [ -n "$(tail -c 1 "$SCX_CONF")" ] && printf '\n'
+        printf '\n# bc250-fixes: lavd without its futex BPF hooks (see /usr/lib/bc250-fixes/bc250-fixes.sh)\n'
+        printf '[scheds.scx_lavd]\n'
+        printf 'auto_mode = ["--autopilot", "--pinned-slice-us", "500", "--no-futex-boost"]\n'
+    } >> "$SCX_CONF"
+fi
+
 exit 0
