@@ -144,22 +144,27 @@ amdgpu.bc250_winmap_max_ranges (default 262144) tracked ranges and
 amdgpu.bc250_winmap_pin_mib (default 12288) pinned MiB per window, read at
 CREATE. Per-window BO hash with 1024 buckets.
 
-Knobs: amdgpu.bc250_winmap (default 1, writable): 0 makes CREATE fail
-with EOPNOTSUPP (existing windows keep working). Nothing changes for a
-process that does not create a window: the only shared paths are the mmap
-wrapper (one compare) and a NULL check in postclose.
-amdgpu.bc250_winmap_stats (read-only): batches, ops, CPU pages mapped,
-CPU pages unmapped, faults served, bytes pinned. amdgpu.bc250_winmap_onejob
-(default 0, writable, read per batch): 1 turns the page-table batch on;
-0 gives one SDMA job per mapping range, as amdgpu_vm_update_range() alone
-does. The batch is opt-in: set amdgpu.bc250_winmap_onejob=1 on the kernel
-command line, as "options amdgpu bc250_winmap_onejob=1" in a modprobe.d
-file (and the initramfs, if amdgpu is loaded from there), or at runtime
-with "echo 1 > /sys/module/amdgpu/parameters/bc250_winmap_onejob" (taken
-by the next batch). amdgpu.bc250_winmap_job_stats (read-only): batches
-with a batch job, the jobs they submitted, batches that could not open
-one, jobs submitted early because a range released page tables. Kyty uses
-the window map only where a title opts in.
+Knobs, both opt-in (default 0, writable):
+ - amdgpu.bc250_winmap: 1 accepts CREATE. With 0, QUERY still succeeds
+   and reports enabled 0 (so a caller can say why it is off), CREATE
+   fails with EOPNOTSUPP, and windows created before keep working. Read
+   at CREATE.
+ - amdgpu.bc250_winmap_onejob: 1 turns the page-table batch on; 0 gives
+   one SDMA job per mapping range, as amdgpu_vm_update_range() alone
+   does. Read per batch.
+To enable both: "options amdgpu bc250_winmap=1 bc250_winmap_onejob=1" in
+a modprobe.d file (and in the initramfs, if amdgpu is loaded from
+there), or "amdgpu.bc250_winmap=1 amdgpu.bc250_winmap_onejob=1" on the
+kernel command line; at runtime, write 1 to bc250_winmap and
+bc250_winmap_onejob in /sys/module/amdgpu/parameters/.
+Nothing changes for a process that does not create a window: the only
+shared paths are the mmap wrapper (one compare) and a NULL check in
+postclose. Read-only counters: amdgpu.bc250_winmap_stats (batches, ops,
+CPU pages mapped, CPU pages unmapped, faults served, bytes pinned) and
+amdgpu.bc250_winmap_job_stats (batches with a batch job, the jobs they
+submitted, batches that could not open one, jobs submitted early because
+a range released page tables). Kyty uses the window map only where a
+title opts in.
 
 Builds on MastaG's patches 0030 "drm/amdgpu: Add and use vm_update_ctx
 struct" (from the list), 0031 "drm/amdgpu: Implement explicit sync for
@@ -201,7 +206,10 @@ clean with onejob=1, 591 early submits. One drive of about 2 minutes
 with onejob=1: clean, no kernel events; job_stats 88287 batches with a
 batch job, 52330 jobs, 0 without one, 2335 early submits. PPSA38500 only:
 no other title has run on v3, and v3 has no timing series yet (the
-525 us mean and 8.6 ms p99 above are the first version's).
+525 us mean and 8.6 ms p99 above are the first version's). v4 changes
+only the default of amdgpu.bc250_winmap (and these texts): W=1 without
+warnings, same imports, depends and vermagic as v3 (srcversion
+FDAF4DC9F87C6996C24944C); not run yet.
 
 Not covered: page tables a batch allocates are still cleared by one job
 each; GEM_VA is unchanged (one job per range); CPU page-table updates
@@ -212,6 +220,8 @@ elsewhere); the GPU read-through of winmap-test (-g/-G, opt-in) covers
 only a map after a released 2 MiB block, not replaces, TLB staleness or
 KFD queues; the batch is measured on PPSA38500 only.
 
+v4: amdgpu.bc250_winmap defaults to 0: the window map is opt-in, like
+the batch.
 v3: a range that releases page tables submits the batch's job at once
 (v2 wrote later ranges into released tables: GPU VM faults in PPSA38500);
 amdgpu.bc250_winmap_onejob defaults to 0; _job_stats counts early
@@ -233,8 +243,8 @@ timeline point signalled).
  drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c           |  431 +++++++-
  drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h           |   42 +
  drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c      |    4 +
- include/uapi/drm/amdgpu_drm.h                    |  161 +++
- 12 files changed, 1884 insertions(+), 57 deletions(-)
+ include/uapi/drm/amdgpu_drm.h                    |  162 +++
+ 12 files changed, 1885 insertions(+), 57 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/Makefile b/drivers/gpu/drm/amd/amdgpu/Makefile
 index 105b9dcc1..406e9587e 100644
@@ -265,7 +275,7 @@ index c277ca2a5..077941bf8 100644
  int amdgpu_file_to_fpriv(struct file *filp, struct amdgpu_fpriv **fpriv);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c
 new file mode 100644
-index 000000000..d7407e84d
+index 000000000..eaf0dc38d
 --- /dev/null
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c
 @@ -0,0 +1,1260 @@
@@ -352,10 +362,10 @@ index 000000000..d7407e84d
 +#define WINMAP_PGOFF_STRIDE	((unsigned long)(WINMAP_MAX_SIZE >> PAGE_SHIFT))
 +#define WINMAP_BO_HASH_BITS	10
 +
-+static int amdgpu_bc250_winmap_enable = 1;
++static int amdgpu_bc250_winmap_enable;
 +module_param_named(bc250_winmap, amdgpu_bc250_winmap_enable, int, 0644);
 +MODULE_PARM_DESC(bc250_winmap,
-+		 "BC-250: accept DRM_IOCTL_AMDGPU_BC250_WINMAP windows (1 = yes, default; 0 = CREATE fails, existing windows keep working)");
++		 "BC-250: accept DRM_IOCTL_AMDGPU_BC250_WINMAP windows (1 = yes; 0 = QUERY reports enabled 0 and CREATE fails, existing windows keep working, default)");
 +
 +static unsigned int amdgpu_bc250_winmap_pin_mib = 12288;
 +module_param_named(bc250_winmap_pin_mib, amdgpu_bc250_winmap_pin_mib, uint, 0644);
@@ -2221,7 +2231,7 @@ index 96ac06cac..1a72a050f 100644
  	if (p->unlocked) {
  		struct dma_fence *tmp = dma_fence_get(f);
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 5197daa76..b1b55fd7e 100644
+index 5197daa76..dfc34f650 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
 @@ -59,6 +59,8 @@ extern "C" {
@@ -2241,7 +2251,7 @@ index 5197daa76..b1b55fd7e 100644
  
  /**
   * DOC: memory domains
-@@ -985,6 +988,164 @@ struct drm_amdgpu_gem_va {
+@@ -985,6 +988,165 @@ struct drm_amdgpu_gem_va {
  	__u64 input_fence_syncobj_handles;
  };
  
@@ -2295,7 +2305,8 @@ index 5197daa76..b1b55fd7e 100644
 + * only: unmap ops [ops_done, num_ops) to be certain of their state.
 + *
 + * QUERY works on any kernel that has the ioctl; on one without it the ioctl
-+ * fails with EINVAL. amdgpu.bc250_winmap=0 makes CREATE fail with EOPNOTSUPP.
++ * fails with EINVAL. The window map is opt-in: with amdgpu.bc250_winmap=0 (the
++ * default) QUERY succeeds with enabled 0 and CREATE fails with EOPNOTSUPP.
 + */
 +#define AMDGPU_BC250_WINMAP_VERSION		1
 +

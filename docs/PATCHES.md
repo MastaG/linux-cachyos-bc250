@@ -316,11 +316,14 @@ per call instead of three syscalls and a flush per piece. Ours, not upstream; bu
 `amdgpu-vm-update-ctx.patch`, `amdgpu-vm-explicit-sync-prt-unmaps.patch`,
 `bc250-gem-va-defer-tlb-flush.patch` and `amdgpu-vm-clear-freed-runs.patch`. Nothing changes for a
 process that does not create a window; KytyPS5-Native uses it only where a title opts in.
-`amdgpu.bc250_winmap=0` makes window creation fail (default 1). **The page-table batch is opt-in**:
-`amdgpu.bc250_winmap_onejob=1` (kernel command line, `options amdgpu bc250_winmap_onejob=1` in
-modprobe.d, or at runtime in `/sys/module/amdgpu/parameters/`) writes a call's GPU page tables in one
-SDMA job instead of one per mapping range; measured on PPSA38500 only. `bc250_winmap_stats` and
-`bc250_winmap_job_stats` count what it did.
+**Both switches are opt-in (default 0)**: `amdgpu.bc250_winmap=1` lets processes create windows (with
+0, the probe still answers and reports it off, and window creation fails), and
+`amdgpu.bc250_winmap_onejob=1` writes a call's GPU page tables in one SDMA job instead of one per
+mapping range (measured on PPSA38500 only). To enable them, put
+`options amdgpu bc250_winmap=1 bc250_winmap_onejob=1` in a file in `/etc/modprobe.d/` and rebuild the
+initramfs (amdgpu loads from it), or add `amdgpu.bc250_winmap=1 amdgpu.bc250_winmap_onejob=1` to the
+kernel command line; both can also be written at runtime in `/sys/module/amdgpu/parameters/`.
+`bc250_winmap_stats` and `bc250_winmap_job_stats` count what it did.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
