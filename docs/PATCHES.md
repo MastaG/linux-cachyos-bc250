@@ -67,7 +67,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-three BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix) and without the window map patches from `0043` on (not ported to 7.4 yet), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040` and `bc250-hdr10plus-vsif.patch` is `0041`:
+The stable and BORE kernels carry these forty-four BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix) and without the window map patches from `0043` on (not ported to 7.4 yet), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040` and `bc250-hdr10plus-vsif.patch` is `0041`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -113,6 +113,7 @@ The stable and BORE kernels carry these forty-three BC-250 patches in `patches/l
 0041-bc250-kfd-align-dword.patch
 0042-bc250-hdr10plus-vsif.patch
 0043-mm-export-batched-tlb-flush-for-drm.patch
+0044-bc250-amdgpu-window-map.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` and the window map patches from `0043` on (and the huge-remainder fix, the alignment mode and the HDR10+ packet numbered `0039`, `0040` and `0041`), spelled out here as well because the
@@ -300,13 +301,26 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-three patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-four patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `mm-export-batched-tlb-flush-for-drm.patch` (stable set only, not ported to 7.4 yet) exports three mm
 functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
 `tlb_gather_mmu_alloc()` and `tlb_finish_mmu_free()`, so a driver can zap many ranges of a `VM_PFNMAP`
 mapping it owns with one TLB flush. Existing callers are unchanged. It changes vmlinux, so an `amdgpu.ko`
 with the window map does not load on a kernel without it. Used by `bc250-amdgpu-window-map.patch`.
+
+`bc250-amdgpu-window-map.patch` (stable set only, not ported to 7.4 yet) adds
+`DRM_IOCTL_AMDGPU_BC250_WINMAP`: a process creates a window (one VMA, up to 64 GiB) and maps or unmaps
+pieces of GEM buffers in it for the CPU and the GPU together, up to 4096 per call, with one CPU TLB flush
+per call instead of three syscalls and a flush per piece. Ours, not upstream; built on
+`amdgpu-vm-update-ctx.patch`, `amdgpu-vm-explicit-sync-prt-unmaps.patch`,
+`bc250-gem-va-defer-tlb-flush.patch` and `amdgpu-vm-clear-freed-runs.patch`. Nothing changes for a
+process that does not create a window; KytyPS5-Native uses it only where a title opts in.
+`amdgpu.bc250_winmap=0` makes window creation fail (default 1). **The page-table batch is opt-in**:
+`amdgpu.bc250_winmap_onejob=1` (kernel command line, `options amdgpu bc250_winmap_onejob=1` in
+modprobe.d, or at runtime in `/sys/module/amdgpu/parameters/`) writes a call's GPU page tables in one
+SDMA job instead of one per mapping range; measured on GTA VI only. `bc250_winmap_stats` and
+`bc250_winmap_job_stats` count what it did.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default

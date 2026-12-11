@@ -527,6 +527,8 @@ class KernelPatchSetTests(unittest.TestCase):
         "mm-export-batched-tlb-flush-for-drm.patch":
             "mm exports for the BC-250 window map (bc250-amdgpu-window-map.patch); "
             "built and run on 7.3.8 only, not ported to 7.4 yet",
+        "bc250-amdgpu-window-map.patch":
+            "BC-250 window map ioctl; built and measured on 7.3.8 only, not ported to 7.4 yet",
     }
     RC_ONLY = {}
 
