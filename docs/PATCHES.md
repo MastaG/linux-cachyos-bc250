@@ -319,7 +319,7 @@ process that does not create a window; KytyPS5-Native uses it only where a title
 `amdgpu.bc250_winmap=0` makes window creation fail (default 1). **The page-table batch is opt-in**:
 `amdgpu.bc250_winmap_onejob=1` (kernel command line, `options amdgpu bc250_winmap_onejob=1` in
 modprobe.d, or at runtime in `/sys/module/amdgpu/parameters/`) writes a call's GPU page tables in one
-SDMA job instead of one per mapping range; measured on GTA VI only. `bc250_winmap_stats` and
+SDMA job instead of one per mapping range; measured on PPSA38500 only. `bc250_winmap_stats` and
 `bc250_winmap_job_stats` count what it did.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB

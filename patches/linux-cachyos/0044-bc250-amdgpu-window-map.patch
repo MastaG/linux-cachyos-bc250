@@ -5,7 +5,7 @@ Subject: [PATCH] drm/amdgpu: BC-250 window map, batched CPU and GPU mappings
 
 Symptom: KytyPS5-Native maps every piece of guest memory twice, for the
 GPU with GEM_VA and for the CPU with mmap + mremap + munmap of the GEM
-object (gemBacking.h, MapBoPiece). Measured on the BC-250 in GTA VI: 152.8
+object (gemBacking.h, MapBoPiece). Measured on the BC-250 in PPSA38500: 152.8
 us of syscall time per map (88.5 CPU, 64 GPU), about 9 TLB shootdowns per
 map, about 21,450 VMAs and about 200k CPU faults per 3 minutes, at about
 200 maps/s standing and 900 maps/s driving.
@@ -82,7 +82,7 @@ on the GPU side only; -ERESTARTSYS becomes -EINTR once anything changed.
 Page-table batch (opt-in: amdgpu.bc250_winmap_onejob=1; amdgpu_vm.c,
 amdgpu_vm.h, amdgpu_vm_sdma.c): without it every mapping range of a batch is its own SDMA job (IB from the 1 MiB
 delayed pool, dependency push, scheduler submission, fence, root
-reservation slot): on the GTA VI trace below 5.7 jobs per batch, and
+reservation slot): on the PPSA38500 trace below 5.7 jobs per batch, and
 the IB allocations were most of the ioctl's time.
 amdgpu_vm_bc250_batch_begin() sets vm->bc250_batch (root PD reserved; not
 with CPU page-table updates); while it is set, a locked, non-immediate
@@ -170,8 +170,8 @@ update"; and on 0043 (mm exports).
 Measurement, first version (one SDMA job per mapping range), on the
 BC-250 with kernel 7.3.8-1.490-cachyos-bc250-winmap (clang 21.1.8, box
 config minus LTO and Rust): winmap-test 80/80, winmap-test -b 81/81,
-ammbench --selftest PASS on the device. GTA VI trace
-gta-ammtrace-check-182136 (36,460 maps in 6,609 batches), 6 runs each,
+ammbench --selftest PASS on the device. PPSA38500 trace
+ppsa38500-ammtrace-check-182136 (36,460 maps in 6,609 batches), 6 runs each,
 median syscall us per map: CPU side only 5.17 (--winmap-skip-gpu) against
 73.05 for GEM mmap/mremap/munmap; CPU and GPU 95.12 against 147.06 for
 GEM mmap plus GEM_VA. BATCH mean 525 us, p99 about 8.6 ms.
@@ -188,7 +188,7 @@ This version: compile-checked (W=1 without warnings in the changed
 files); amdgpu.ko built against that kernel's build (a build
 of the unchanged source against it reproduced the installed module's
 .text and .data byte for byte). v2 (the batch without the early submit, on by default) failed its first
-GTA VI run with Kyty's window map on: GPU VM faults inside the window
+PPSA38500 run with Kyty's window map on: GPU VM faults inside the window
 (gfxhub, CB/DB, PERMISSION_FAULTS 0x7, four pages of one 2 MiB block),
 then a gfx ring timeout, about 20 s into loading; v1 had run the same
 binary clean twice. Cause found in the code (above: released page tables
@@ -196,10 +196,10 @@ written into later in the batch). v3, on the same kernel build (module
 srcversion 28ED5AD9E0E814F49477FC4): winmap-test -G (the batch shape of
 the v2 failure, with SDMA reads through the window) 90/90 with
 onejob=0 and 90/90 with onejob=1, 3 early submits, no GPU VM faults.
-GTA VI standing 120 s with Kyty's window map on: clean with onejob=0;
+PPSA38500 standing 120 s with Kyty's window map on: clean with onejob=0;
 clean with onejob=1, 591 early submits. One drive of about 2 minutes
 with onejob=1: clean, no kernel events; job_stats 88287 batches with a
-batch job, 52330 jobs, 0 without one, 2335 early submits. GTA VI only:
+batch job, 52330 jobs, 0 without one, 2335 early submits. PPSA38500 only:
 no other title has run on v3, and v3 has no timing series yet (the
 525 us mean and 8.6 ms p99 above are the first version's).
 
@@ -210,10 +210,10 @@ those for GEM mmaps, not here); MAP needs VM_ALWAYS_VALID BOs; no input
 syncobjs (GEM_VA's input_fence_syncobj_handles); x86 only (refused
 elsewhere); the GPU read-through of winmap-test (-g/-G, opt-in) covers
 only a map after a released 2 MiB block, not replaces, TLB staleness or
-KFD queues; the batch is measured on GTA VI only.
+KFD queues; the batch is measured on PPSA38500 only.
 
 v3: a range that releases page tables submits the batch's job at once
-(v2 wrote later ranges into released tables: GPU VM faults in GTA VI);
+(v2 wrote later ranges into released tables: GPU VM faults in PPSA38500);
 amdgpu.bc250_winmap_onejob defaults to 0; _job_stats counts early
 submits.
 v2: page-table batch (one SDMA job per BATCH instead of one per mapping

@@ -5,7 +5,7 @@ Subject: [PATCH] mm: let amdgpu zap special VMA ranges with one TLB flush
 
 Symptom: KytyPS5-Native places each piece of guest memory with three
 syscalls on a GEM object (mmap of the whole object, mremap of the piece to
-its address, munmap of the rest). Measured on the BC-250 in GTA VI: 152.8
+its address, munmap of the rest). Measured on the BC-250 in PPSA38500: 152.8
 us of syscall time per map (88.5 CPU, 64 GPU), about 9 TLB shootdowns per
 map, about 21,450 VMAs, about 200k CPU faults per 3 minutes, at about 200
 maps/s standing and 900 maps/s driving.
@@ -38,7 +38,7 @@ out-of-tree prototype bc250-ammwin on the BC-250 (results-20261211): with
 one shootdown per batch of 32 pieces, 0.86 us per unmap and 1.0 us per map.
 With this patch: the BC-250 runs kernel 7.3.8-1.490-cachyos-bc250-winmap
 (this patch and 0044); 0044's window map, the only user of these exports,
-passed winmap-test (80/80, -b 81/81, -G 90/90) and GTA VI runs with Kyty's
+passed winmap-test (80/80, -b 81/81, -G 90/90) and PPSA38500 runs with Kyty's
 window map on (numbers in 0044). The exports were not measured alone.
 
 Not covered: this changes vmlinux, so it needs the whole kernel package
