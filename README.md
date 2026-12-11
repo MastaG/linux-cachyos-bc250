@@ -934,6 +934,10 @@ Each of these is genuinely optional; the defaults are fine.
   off by default; lets a compositor send HDR10+ per-frame metadata to an HDR10+
   TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
   or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
+- **[Small VRAM carve-out in Game Mode](docs/PATCHES.md)** (`bc250-dynamic-uma-scanout.patch`) —
+  on by default; with a carve-out of 1 GiB or less, application buffers go to GTT
+  so a game cannot fill the memory the display scans out from (Gamescope aborting
+  with `Failed to pin framebuffer: -ENOMEM`). `amdgpu.bc250_dynamic_uma=0` switches it off.
 - **[AMDGPU scheduler tuning](#optional-amdgpu-scheduler-tuning)** — `sched_policy=2`
   helps some systems and hurts others. Workload-dependent; measure it.
 - **[GPU telemetry cache](docs/PATCHES.md#gpu-telemetry-cache-tunables)** — tunables for

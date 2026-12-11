@@ -67,7 +67,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-two BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040` and `bc250-hdr10plus-vsif.patch` is `0041`:
+The stable and BORE kernels carry these forty-three BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041` and `bc250-dynamic-uma-scanout.patch` is `0042`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -112,9 +112,10 @@ The stable and BORE kernels carry these forty-two BC-250 patches in `patches/lin
 0040-amdgpu-vm-keep-huge-remainder.patch
 0041-bc250-kfd-align-dword.patch
 0042-bc250-hdr10plus-vsif.patch
+0043-bc250-dynamic-uma-scanout.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode and the HDR10+ packet numbered `0039`, `0040` and `0041`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet and the dynamic UMA patch numbered `0039`, `0040`, `0041` and `0042`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -160,6 +161,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0039-amdgpu-vm-keep-huge-remainder.patch
 0040-bc250-kfd-align-dword.patch
 0041-bc250-hdr10plus-vsif.patch
+0042-bc250-dynamic-uma-scanout.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -292,6 +294,24 @@ the nine percentile entries was checked against one reference payload, not again
 The payload comes from the compositor; a gamescope patch (GPU histogram of the final frame, rate limited)
 produces it per frame and is linked from the pull request. Tested on one BC-250 with a Hisense U8N.
 
+`bc250-dynamic-uma-scanout.patch` keeps the VRAM carve-out free for the display. DCN 2.0.1 has no display
+GPUVM, so every framebuffer that goes to the screen is pinned as one contiguous block inside the carve-out
+(`UMA_SIZE`). With a small carve-out, the usual 512 MB, that is also where RADV puts a game's allocations
+first: a DX12 title fills it within seconds, the pin in `amdgpu_dm_plane_helper_prepare_fb()` fails with
+`-ENOMEM` and Gamescope aborts on the failed flip
+([issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28)). With the patch, while the carve-out
+is 1 GiB or smaller, a userspace allocation that asks for VRAM and does not have to be contiguous is created
+in GTT (the same GDDR6 on this board); a framebuffer that the pin has moved into VRAM keeps VRAM as its
+preferred domain, so command submission does not move it back before the next flip; and 128 MiB of the
+carve-out is kept back from allocations that are neither kernel-owned nor contiguous, on any split. **On by
+default**; `amdgpu.bc250_dynamic_uma=0` (read-only at runtime) turns all three off. It does in the kernel,
+for every client, what `BC250_EXPERIMENTAL_PRIVATE_GTT=1` does in Mesa for RADV. Based on alexcid123's RFC
+for plain 7.3.6 (`bc250-512mb-dynamic-vram-patch`), without its `amdgpu_dm.c` hunk: that tested `DCE_HWIP`
+for 2.0.1, and the board reports 2.0.3, where `gpu_vm_support` is already off. Tested on one BC-250 as an
+external `amdgpu` module on 7.3.8: Hogwarts Legacy in Game Mode ran 12 minutes with a 512 MB carve-out and
+3 minutes with 1 GiB, VRAM in use never above 180 MiB, where it aborted within 30 s of its window appearing
+before. Not tested: carve-outs above 1 GiB, non-RADV clients, suspend, and the RC patch has not been built.
+
 `amdgpu-dm-rgba8888.patch` (stable set only) backports two upstream fixes from
 7.4 (Harry Wentland, `drm/amd/display: Add RGBA8888 surface pixel format support`
 and `Fix DCE crossbar for RGBA8888 surface format`, both tagged for stable). amdgpu
@@ -299,7 +319,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-two patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-three patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default
