@@ -4,7 +4,7 @@
 # The stock kernels, their modules, initramfs and entries are not touched.
 #
 # Run on the box, booted into the winmap kernel, from the unpacked directory:
-#   sudo ./swap-winmap-amdgpu.sh [reason]        (reason: default "onejob3"; letters, digits, - and _)
+#   sudo ./swap-winmap-amdgpu.sh [reason]        (reason: default "optin"; letters, digits, - and _)
 # The new module is used from the next boot of the winmap entry. Undo: sudo ./rollback-winmap-amdgpu.sh [reason]
 #
 # What it changes:
@@ -26,7 +26,7 @@ MODDIR=/usr/lib/modules/$KVER
 TARGET=$MODDIR/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst
 CONF=/boot/limine.conf
 HERE=$(cd "$(dirname "$0")" && pwd)
-REASON=${1:-onejob3}
+REASON=${1:-optin}
 
 die() { printf 'swap-winmap-amdgpu: %s\n' "$*" >&2; exit 1; }
 

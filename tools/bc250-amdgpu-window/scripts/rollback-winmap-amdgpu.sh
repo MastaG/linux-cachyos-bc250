@@ -3,7 +3,7 @@
 # initramfs saved before the swap back into that kernel's Limine entry. Works from any running kernel (from the
 # stock one too, if the winmap entry no longer boots); on the winmap kernel the old module is used from the next boot.
 #
-#   sudo ./rollback-winmap-amdgpu.sh [reason]      (the reason given to the swap; default "onejob3")
+#   sudo ./rollback-winmap-amdgpu.sh [reason]      (the reason given to the swap; default "optin")
 #
 # What it changes: the module and depmod output of $KVER, /boot/<machine-id>/linux-cachyos-bc250-winmap/initramfs,
 # the winmap entry's hash in /boot/limine.conf (backup limine.conf.pre-rollback-<reason>-<time>). On success it removes
@@ -16,7 +16,7 @@ COMMENT="Kernel version: $KVER (winmap test kernel, not from a package)"
 MODDIR=/usr/lib/modules/$KVER
 TARGET=$MODDIR/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst
 CONF=/boot/limine.conf
-REASON=${1:-onejob3}
+REASON=${1:-optin}
 
 die() { printf 'rollback-winmap-amdgpu: %s\n' "$*" >&2; exit 1; }
 
