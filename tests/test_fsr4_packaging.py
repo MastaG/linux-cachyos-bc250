@@ -524,11 +524,6 @@ class KernelPatchSetTests(unittest.TestCase):
         "amdgpu-dm-rgba8888.patch":
             "upstream fixes that 7.4 already has (7e3c6322940e, 3024a6cb596a); "
             "7.3 advertises RGBA8888 but rejects it at modeset",
-        "mm-export-batched-tlb-flush-for-drm.patch":
-            "mm exports for the BC-250 window map (bc250-amdgpu-window-map.patch); "
-            "built and run on 7.3.8 only, not ported to 7.4 yet",
-        "bc250-amdgpu-window-map.patch":
-            "BC-250 window map ioctl; built and measured on 7.3.8 only, not ported to 7.4 yet",
     }
     RC_ONLY = {}
 
@@ -557,6 +552,12 @@ class KernelPatchSetTests(unittest.TestCase):
         "bc250-kfd-align-dword.patch":
             "7.3's VMID manager is struct amdgpu_vmid_mgr bounded by num_ids (7.4: amdgpu_kq_vmid_mgr "
             "with a vmid_mask bitmap)",
+        "mm-export-batched-tlb-flush-for-drm.patch":
+            "7.4 tests a hugetlb vma with vma_is_hugetlb() (7.3: is_vm_hugetlb_page())",
+        "bc250-amdgpu-window-map.patch":
+            "7.4 keeps struct amdgpu_vm_update_params in amdgpu_vm_internal.h (the bc250 fields and the "
+            "batch struct go there), takes the eviction lock through amdgpu_vm_begin/end_critical, has an "
+            "AMDGPU_PL_NPA case in the PTE loop and a UALINK ioctl before ours",
     }
 
     @staticmethod
