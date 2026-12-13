@@ -50,6 +50,9 @@ mkdir -p -- "$LIB32_MESA_BUILD_DIR"
 printf '==> Downloading CachyOS lib32-mesa PKGBUILD at %s\n' "$CACHYOS_MESA_COMMIT"
 curl -fL --retry 5 --retry-all-errors -o "$LIB32_MESA_BUILD_DIR/PKGBUILD" "${UPSTREAM_BASE}/PKGBUILD"
 "$ROOT_DIR/scripts/fetch-pkgbuild-local-sources.sh" "$LIB32_MESA_BUILD_DIR" "$UPSTREAM_BASE"
+# An upstream PKGBUILD that dropped a source but kept its checksum would stop makepkg before the build
+# (CachyOS mesa 6a703387, 2026-12-13): drop the stale entries when the sources that can be checked decide it.
+python3 "$ROOT_DIR/scripts/repair-pkgbuild-sums.py" "$LIB32_MESA_BUILD_DIR"
 
 patch_args=()
 patch_names=()
