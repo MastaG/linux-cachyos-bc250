@@ -934,8 +934,8 @@ Each of these is genuinely optional; the defaults are fine.
   off by default; lets a compositor send HDR10+ per-frame metadata to an HDR10+
   TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
   or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
-- **[Small VRAM carve-out in Game Mode](docs/PATCHES.md)** (`bc250-dynamic-uma-scanout.patch`) —
-  off by default; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
+- **[Small VRAM carve-out in Game Mode](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)** (`bc250-dynamic-uma-scanout.patch`) —
+  off by default, **testers wanted**; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
   buffers go to GTT so a game cannot fill the memory the display scans out from (Gamescope aborting
   with `Failed to pin framebuffer: -ENOMEM`, issue #28).
 - **[AMDGPU scheduler tuning](#optional-amdgpu-scheduler-tuning)** — `sched_policy=2`
@@ -955,6 +955,63 @@ Each of these is genuinely optional; the defaults are fine.
   **off by default, experimental**; `amdgpu.bc250_huge_fault=1` maps GEM buffers
   to the CPU with 2 MiB pages where it can, which cut page walks and frame time
   in a CPU-bound KytyPS5-Native title.
+
+## Call for testers: a free VRAM carve-out for the screen (`bc250_dynamic_uma`)
+
+**Off by default, and we need reports before it can become the default.** If you have a BC-250 with the usual
+512 MB (or 1 GiB) VRAM carve-out, please try it and tell us how it goes in
+[issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28).
+
+**What it is for.** On this board every picture that goes to the screen has to sit in one contiguous block inside
+the carve-out. Games put their own buffers there first, so a DX12 game can fill it within seconds; the next screen
+buffer then has no room and Gamescope aborts with `Failed to pin framebuffer: -ENOMEM`. With
+`amdgpu.bc250_dynamic_uma=1`, while the carve-out is 1 GiB or smaller, a game's buffers go to GTT instead (the same
+GDDR6 on this board) and 128 MiB of the carve-out is kept for the screen. The patch is by ssanchez-mad, based on
+alexcid123's RFC; details are in [docs/PATCHES.md](docs/PATCHES.md).
+
+**What we have seen so far** (two boards, short sessions):
+
+- Hogwarts Legacy in Game Mode, which aborted within 30 s of its window appearing, ran 12 minutes with a 512 MB
+  carve-out (ssanchez-mad).
+- Red Dead Redemption 2 (DX12) on our board: VRAM in use 278 of 512 MiB instead of 504, the same total memory, and
+  it played the same, with no errors in the kernel log.
+
+**What has not been tested, and where we want reports:**
+
+- more PC games, on DX12 and on Vulkan, in Game Mode and on the desktop;
+- recompiled ports and emulators, **PS5 emulation (KytyPS5-Native) above all**: it manages GPU memory in its own
+  way and nobody has run it with this switch yet;
+- long sessions, suspend and resume, a second screen, HDR and VRR;
+- carve-outs above 1 GiB (the switch should then only hold back the 128 MiB).
+
+**How to enable it** on CachyOS with Limine (append inside the quotes of the existing line, then regenerate the
+boot entry and reboot). It needs the kernel build that follows 2026-12-13 (newer than 7.3.8-2.496; the RC kernel has
+it too):
+
+```bash
+sudo sed -i 's|^\(KERNEL_CMDLINE\[default\]+=".*\)"$|\1 amdgpu.bc250_dynamic_uma=1"|' /etc/default/limine
+sudo limine-mkinitcpio
+```
+
+Check after the reboot (prints `1` when active), and watch VRAM while a game runs:
+
+```bash
+cat /sys/module/amdgpu/parameters/bc250_dynamic_uma
+cat /sys/class/drm/card*/device/mem_info_vram_used
+```
+
+To switch it off again:
+
+```bash
+sudo sed -i 's| amdgpu.bc250_dynamic_uma=1||' /etc/default/limine
+sudo limine-mkinitcpio
+```
+
+**What to report:** the game or program and its API, your carve-out size, how long you ran it, VRAM in use while it
+ran, and whether anything changed: frame rate, stutter while loading, picture errors, a black screen, a crash. If
+something goes wrong, attach `journalctl -k -b`. "It behaves the same" is a useful report too.
+
+---
 
 ## Optional AMDGPU scheduler tuning
 
