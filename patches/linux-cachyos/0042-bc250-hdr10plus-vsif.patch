@@ -60,10 +60,17 @@ Signed-off-by: van-i0 <21044495+van-i0@users.noreply.github.com>
  8 files changed, 165 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index a3f03c206..0d7bb286e 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -5685,6 +5685,23 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+@@ -1287,6 +1287,7 @@
+ 		amdgpu_dm_ism_force_full_power(&adev->dm);
+ 
+ 	amdgpu_dm_destroy_drm_device(&adev->dm);
++	adev->dm.bc250_h10p_prop = NULL;
+ 
+ #if defined(CONFIG_DRM_AMD_SECURE_DISPLAY)
+ 	if (adev->dm.secure_display_ctx.crtc_ctx) {
+@@ -5685,6 +5686,23 @@
  		hdr_changed =
  			!drm_connector_atomic_hdr_metadata_equal(old_con_state, new_con_state);
  
@@ -87,11 +94,10 @@ index a3f03c206..0d7bb286e 100644
  		if (!scaling_changed && !abm_changed && !hdr_changed && !output_color_space_changed)
  			continue;
  
-@@ -6066,6 +6083,19 @@ static int dm_update_crtc_state(struct amdgpu_display_manager *dm,
- 		if (ret)
+@@ -6067,6 +6085,19 @@
  			goto fail;
  
-+		/*
+ 		/*
 +		 * BC-250: a new stream starts without the HDR10+ VSIF payload and
 +		 * the commit tail only copies it on non-modeset commits, so carry
 +		 * the connector blob over here (HDR on is itself a modeset).
@@ -104,14 +110,23 @@ index a3f03c206..0d7bb286e 100644
 +			new_stream->bc250_h10p_valid = true;
 +		}
 +
- 		/*
++		/*
  		 * If we already removed the old stream from the context
  		 * (and set the new stream to NULL) then we can't reuse
+ 		 * the old stream even if the stream and scaling are unchanged.
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
-index 5cadceae5..e3831d9c0 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
-@@ -1088,6 +1088,7 @@ struct dm_connector_state {
+@@ -749,6 +749,8 @@
+ 	 * Buffer info for the boot time crc.
+ 	 */
+ 	struct dm_boot_time_crc_info boot_time_crc_info;
++	/* BC-250: per-frame HDR10+ VSIF blob property owned by dm->ddev */
++	struct drm_property *bc250_h10p_prop;
+ };
+ 
+ enum dsc_clock_force_state {
+@@ -1088,6 +1090,7 @@
  	uint8_t abm_level;
  	int vcpi_slots;
  	uint64_t pbn;
@@ -120,19 +135,12 @@ index 5cadceae5..e3831d9c0 100644
  
  #define to_dm_connector_state(x)\
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index a1ceba60c..063f871d3 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -1814,6 +1814,19 @@ amdgpu_dm_connector_detect(struct drm_connector *connector, bool force)
+@@ -1814,6 +1814,13 @@
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_detect);
  
-+/*
-+ * BC-250: per-frame HDR10+ VSIF payload (27 bytes: OUI 8b 84 90 + 24).
-+ * Created once, with the first device's drm_device: fine for a single-GPU board.
-+ */
-+static struct drm_property *bc250_h10p_prop;
-+
 +static void bc250_connector_destroy_state(struct drm_connector *connector,
 +					  struct drm_connector_state *state)
 +{
@@ -143,11 +151,11 @@ index a1ceba60c..063f871d3 100644
  int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
  					    struct drm_connector_state *connector_state,
  					    struct drm_property *property,
-@@ -1875,6 +1888,24 @@ int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
+@@ -1875,6 +1882,24 @@
  			dm_new_state->abm_level = val;
  		}
  		ret = 0;
-+	} else if (bc250_h10p_prop && property == bc250_h10p_prop) {
++	} else if (adev->dm.bc250_h10p_prop && property == adev->dm.bc250_h10p_prop) {
 +		struct drm_property_blob *blob = NULL;
 +
 +		if (val) {
@@ -168,17 +176,17 @@ index a1ceba60c..063f871d3 100644
  	}
  
  	return ret;
-@@ -1925,6 +1956,9 @@ int amdgpu_dm_connector_atomic_get_property(struct drm_connector *connector,
+@@ -1925,6 +1950,9 @@
  			*val = (dm_state->abm_level != ABM_LEVEL_IMMEDIATE_DISABLE) ?
  				dm_state->abm_level : 0;
  		ret = 0;
-+	} else if (bc250_h10p_prop && property == bc250_h10p_prop) {
++	} else if (adev->dm.bc250_h10p_prop && property == adev->dm.bc250_h10p_prop) {
 +		*val = dm_state->bc250_h10p_blob ? dm_state->bc250_h10p_blob->base.id : 0;
 +		ret = 0;
  	}
  
  	return ret;
-@@ -1999,6 +2033,8 @@ void amdgpu_dm_connector_funcs_reset(struct drm_connector *connector)
+@@ -1999,6 +2027,8 @@
  	if (connector->state)
  		__drm_atomic_helper_connector_destroy_state(connector->state);
  
@@ -187,7 +195,7 @@ index a1ceba60c..063f871d3 100644
  	kfree(old_state);
  
  	__drm_atomic_helper_connector_reset(connector, &state->base);
-@@ -2043,6 +2079,8 @@ amdgpu_dm_connector_atomic_duplicate_state(struct drm_connector *connector)
+@@ -2043,6 +2073,8 @@
  	new_state->underscan_vborder = state->underscan_vborder;
  	new_state->vcpi_slots = state->vcpi_slots;
  	new_state->pbn = state->pbn;
@@ -196,7 +204,7 @@ index a1ceba60c..063f871d3 100644
  	return &new_state->base;
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_atomic_duplicate_state);
-@@ -2123,7 +2161,7 @@ static const struct drm_connector_funcs amdgpu_dm_connector_funcs = {
+@@ -2123,7 +2155,7 @@
  	.fill_modes = drm_helper_probe_single_connector_modes,
  	.destroy = amdgpu_dm_connector_destroy,
  	.atomic_duplicate_state = amdgpu_dm_connector_atomic_duplicate_state,
@@ -205,16 +213,16 @@ index a1ceba60c..063f871d3 100644
  	.atomic_set_property = amdgpu_dm_connector_atomic_set_property,
  	.atomic_get_property = amdgpu_dm_connector_atomic_get_property,
  	.late_register = amdgpu_dm_connector_late_register,
-@@ -3342,6 +3380,13 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
+@@ -3342,6 +3374,13 @@
  	    connector_type == DRM_MODE_CONNECTOR_DisplayPort ||
  	    connector_type == DRM_MODE_CONNECTOR_eDP) {
  		drm_connector_attach_hdr_output_metadata_property(&aconnector->base);
 +		if (connector_type != DRM_MODE_CONNECTOR_eDP && !aconnector->mst_root) {
-+			if (!bc250_h10p_prop)
-+				bc250_h10p_prop = drm_property_create(dm->ddev, DRM_MODE_PROP_BLOB,
-+								      "BC250_HDR10PLUS_VSIF", 0);
-+			if (bc250_h10p_prop)
-+				drm_object_attach_property(&aconnector->base.base, bc250_h10p_prop, 0);
++			if (!dm->bc250_h10p_prop)
++				dm->bc250_h10p_prop = drm_property_create(dm->ddev, DRM_MODE_PROP_BLOB,
++									  "BC250_HDR10PLUS_VSIF", 0);
++			if (dm->bc250_h10p_prop)
++				drm_object_attach_property(&aconnector->base.base, dm->bc250_h10p_prop, 0);
 +		}
  
  		if (!aconnector->mst_root) {
