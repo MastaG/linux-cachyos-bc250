@@ -30,10 +30,9 @@ The 7.4 version holds a runtime-PM reference around the 2 MiB fault, as
  1 file changed, 175 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index da56fa9..af7482c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -133,6 +133,10 @@ module_param_named(bc250_fault_prefault, amdgpu_bc250_fault_prefault, uint, 0644
+@@ -133,6 +133,10 @@
  MODULE_PARM_DESC(bc250_fault_prefault,
  		 "Pages one CPU fault on a GEM mapping maps (1-512, default 16 = TTM's; 512 maps 2 MiB, experimental)");
  
@@ -44,7 +43,7 @@ index da56fa9..af7482c 100644
  static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
  {
  	struct ttm_buffer_object *bo = vmf->vma->vm_private_data;
-@@ -153,8 +157,18 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
+@@ -153,8 +157,18 @@
  			goto unlock;
  		}
  
@@ -65,7 +64,7 @@ index da56fa9..af7482c 100644
  
  		pm_runtime_put_noidle(ddev->dev);
  		drm_dev_exit(idx);
-@@ -169,8 +183,167 @@ unlock:
+@@ -169,8 +183,211 @@
  	return ret;
  }
  
@@ -106,7 +105,23 @@ index da56fa9..af7482c 100644
 +#define BC250_HUGE_WHY(i) WRITE_ONCE(amdgpu_bc250_huge_fault_why[i], amdgpu_bc250_huge_fault_why[i] + 1)
 +
 +/* The device whose GEM mappings bc250_huge_zap drops (the BC-250 has one). */
++static DEFINE_SPINLOCK(amdgpu_bc250_huge_ddev_lock);
 +static struct drm_device *amdgpu_bc250_huge_ddev;
++
++void amdgpu_bc250_huge_ddev_clear(struct drm_device *ddev)
++{
++	struct drm_device *old = NULL;
++	unsigned long flags;
++
++	spin_lock_irqsave(&amdgpu_bc250_huge_ddev_lock, flags);
++	if (amdgpu_bc250_huge_ddev == ddev) {
++		old = amdgpu_bc250_huge_ddev;
++		amdgpu_bc250_huge_ddev = NULL;
++	}
++	spin_unlock_irqrestore(&amdgpu_bc250_huge_ddev_lock, flags);
++	if (old)
++		drm_dev_put(old);
++}
 +
 +/*
 + * Writing 1 drops every CPU mapping of every GEM BO of the device, as TTM does when it moves a BO:
@@ -115,14 +130,26 @@ index da56fa9..af7482c 100644
 + */
 +static int amdgpu_bc250_huge_zap_set(const char *val, struct kernel_param const *kp)
 +{
-+	struct drm_device *ddev = READ_ONCE(amdgpu_bc250_huge_ddev);
++	struct drm_device *ddev;
++	unsigned long flags;
 +	bool on;
-+	int r = kstrtobool(val, &on);
++	int idx, r = kstrtobool(val, &on);
 +
-+	if (r)
++	if (r || !on)
 +		return r;
-+	if (on && ddev && ddev->anon_inode)
-+		unmap_mapping_range(ddev->anon_inode->i_mapping, 0, 0, 1);
++	spin_lock_irqsave(&amdgpu_bc250_huge_ddev_lock, flags);
++	ddev = amdgpu_bc250_huge_ddev;
++	if (ddev)
++		drm_dev_get(ddev);
++	spin_unlock_irqrestore(&amdgpu_bc250_huge_ddev_lock, flags);
++	if (!ddev)
++		return 0;
++	if (drm_dev_enter(ddev, &idx)) {
++		if (ddev->anon_inode)
++			unmap_mapping_range(ddev->anon_inode->i_mapping, 0, 0, 1);
++		drm_dev_exit(idx);
++	}
++	drm_dev_put(ddev);
 +	return 0;
 +}
 +static const struct kernel_param_ops amdgpu_bc250_huge_zap_ops = {
@@ -163,8 +190,10 @@ index da56fa9..af7482c 100644
 +		BC250_HUGE_WHY(3);
 +		return VM_FAULT_FALLBACK;
 +	}
-+	if (page_offset + HPAGE_PMD_NR > ttm->num_pages ||
-+	    page_offset + HPAGE_PMD_NR > PFN_UP(bo->base.size)) {
++	if (page_offset >= ttm->num_pages ||
++	    ttm->num_pages - page_offset < HPAGE_PMD_NR ||
++	    page_offset >= PFN_UP(bo->base.size) ||
++	    PFN_UP(bo->base.size) - page_offset < HPAGE_PMD_NR) {
 +		BC250_HUGE_WHY(0);
 +		return VM_FAULT_FALLBACK;
 +	}
@@ -189,6 +218,18 @@ index da56fa9..af7482c 100644
 +	return vmf_insert_pfn_pmd(vmf, pfn, vmf->flags & FAULT_FLAG_WRITE);
 +}
 +
++static void amdgpu_bc250_huge_ddev_set(struct drm_device *ddev)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&amdgpu_bc250_huge_ddev_lock, flags);
++	if (!amdgpu_bc250_huge_ddev) {
++		drm_dev_get(ddev);
++		amdgpu_bc250_huge_ddev = ddev;
++	}
++	spin_unlock_irqrestore(&amdgpu_bc250_huge_ddev_lock, flags);
++}
++
 +static vm_fault_t amdgpu_gem_huge_fault(struct vm_fault *vmf, unsigned int order)
 +{
 +	struct ttm_buffer_object *bo = vmf->vma->vm_private_data;
@@ -198,8 +239,10 @@ index da56fa9..af7482c 100644
 +
 +	if (order != PMD_ORDER)
 +		return VM_FAULT_FALLBACK;
-+	if (!READ_ONCE(amdgpu_bc250_huge_ddev))
-+		WRITE_ONCE(amdgpu_bc250_huge_ddev, ddev);
++	if (!READ_ONCE(amdgpu_bc250_huge_ddev) && drm_dev_enter(ddev, &idx)) {
++		amdgpu_bc250_huge_ddev_set(ddev);
++		drm_dev_exit(idx);
++	}
 +	if (!READ_ONCE(amdgpu_bc250_huge_fault))
 +		return VM_FAULT_FALLBACK;
 +	/* Never waits: a BO reserved by a CS / GEM_VA falls back to the 4 KiB path. */
@@ -233,6 +276,36 @@ index da56fa9..af7482c 100644
  	.open = ttm_bo_vm_open,
  	.close = ttm_bo_vm_close,
  	.access = ttm_bo_vm_access
--- 
-2.56.1
-
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
+@@ -87,4 +87,10 @@
+ 	AMDGPU_GEM_CREATE_UNCACHED | \
+ 	AMDGPU_GEM_CREATE_EXT_COHERENT)
+ 
++#ifdef CONFIG_ARCH_SUPPORTS_PMD_PFNMAP
++void amdgpu_bc250_huge_ddev_clear(struct drm_device *ddev);
++#else
++static inline void amdgpu_bc250_huge_ddev_clear(struct drm_device *ddev) {}
++#endif
++
+ #endif
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.092529288 +0400
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.092684856 +0400
+@@ -48,6 +48,7 @@
+ #include <linux/vga_switcheroo.h>
+ #include <linux/efi.h>
+ #include "amdgpu.h"
++#include "amdgpu_gem.h"
+ #include "amdgpu_trace.h"
+ #include "amdgpu_i2c.h"
+ #include "atom.h"
+@@ -4311,6 +4312,7 @@
+ 
+ 	adev->shutdown = true;
+ 
++	amdgpu_bc250_huge_ddev_clear(adev_to_drm(adev));
+ 	unregister_pm_notifier(&adev->pm_nb);
+ 
+ 	/* make sure IB test finished before entering exclusive mode
