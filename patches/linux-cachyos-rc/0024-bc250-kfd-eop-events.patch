@@ -80,10 +80,19 @@ index c487649aade2..491bd17a1dbe 100644
  
  		ioctl = &amdkfd_ioctls[nr];
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_events.c b/drivers/gpu/drm/amd/amdkfd/kfd_events.c
-index 6e32a892d56f..ad247541e61f 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_events.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_events.c
-@@ -679,6 +679,79 @@ static void set_event_from_interrupt(struct kfd_process *p,
+@@ -232,6 +232,9 @@
+ 	    ev->type == KFD_EVENT_TYPE_DEBUG)
+ 		p->signal_event_count--;
+ 
++	if (READ_ONCE(p->bc250_eop_log_event) == ev->event_id + 1)
++		WRITE_ONCE(p->bc250_eop_log_event, 0);
++
+ 	idr_remove(&p->event_idr, ev->event_id);
+ 	kfree_rcu(ev, rcu);
+ }
+@@ -679,6 +682,79 @@
  	}
  }
  
