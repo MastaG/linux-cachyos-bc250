@@ -67,7 +67,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-four BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041` and the window map patches are `0042` and `0043`:
+The stable and BORE kernels carry these forty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043` and `bc250-dynamic-uma-scanout.patch` is `0044`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -114,9 +114,10 @@ The stable and BORE kernels carry these forty-four BC-250 patches in `patches/li
 0042-bc250-hdr10plus-vsif.patch
 0043-mm-export-batched-tlb-flush-for-drm.patch
 0044-bc250-amdgpu-window-map.patch
+0045-bc250-dynamic-uma-scanout.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet and the two window map patches numbered `0039` to `0043`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches and the dynamic UMA patch numbered `0039` to `0044`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -164,6 +165,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0041-bc250-hdr10plus-vsif.patch
 0042-mm-export-batched-tlb-flush-for-drm.patch
 0043-bc250-amdgpu-window-map.patch
+0044-bc250-dynamic-uma-scanout.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -303,13 +305,32 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-four patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-five patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `mm-export-batched-tlb-flush-for-drm.patch` exports three mm
 functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
 `tlb_gather_mmu_alloc()` and `tlb_finish_mmu_free()`, so a driver can zap many ranges of a `VM_PFNMAP`
 mapping it owns with one TLB flush. Existing callers are unchanged. It changes vmlinux, so an `amdgpu.ko`
 with the window map does not load on a kernel without it. Used by `bc250-amdgpu-window-map.patch`.
+
+`bc250-dynamic-uma-scanout.patch` keeps the VRAM carve-out free for the display. DCN 2.0.1 has no display
+GPUVM, so every framebuffer that goes to the screen is pinned as one contiguous block inside the carve-out
+(`UMA_SIZE`). With a small carve-out, the usual 512 MB, that is also where RADV puts a game's allocations
+first: a DX12 title fills it within seconds, the pin in `amdgpu_dm_plane_helper_prepare_fb()` fails with
+`-ENOMEM` and Gamescope aborts on the failed flip
+([issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28)). With `amdgpu.bc250_dynamic_uma=1`,
+while the carve-out is 1 GiB or smaller, a userspace allocation that asks for VRAM and does not have to be
+contiguous is created in GTT (the same GDDR6 on this board); a framebuffer that the pin has moved into VRAM
+keeps VRAM as its preferred domain, so command submission does not move it back before the next flip; and
+128 MiB of the carve-out is kept back from allocations that are neither kernel-owned nor contiguous, on any
+split. **Off by default** (read-only at runtime): it changes where every client's buffers go, and it has been
+tested on one board only. It does in the kernel, for every client, what `BC250_EXPERIMENTAL_PRIVATE_GTT=1`
+does in Mesa for RADV. By ssanchez-mad, based on alexcid123's RFC for plain 7.3.6
+(`bc250-512mb-dynamic-vram-patch`), without its `amdgpu_dm.c` hunk: that tested `DCE_HWIP` for 2.0.1, and the
+board reports 2.0.3, where `gpu_vm_support` is already off. Tested on one BC-250 as an external `amdgpu`
+module on 7.3.8: Hogwarts Legacy in Game Mode ran 12 minutes with a 512 MB carve-out and 3 minutes with
+1 GiB, VRAM in use never above 180 MiB, where it aborted within 30 s of its window appearing before. Not
+tested: carve-outs above 1 GiB, non-RADV clients, suspend.
 
 `bc250-amdgpu-window-map.patch` adds
 `DRM_IOCTL_AMDGPU_BC250_WINMAP`: a process creates a window (one VMA, up to 64 GiB) and maps or unmaps
