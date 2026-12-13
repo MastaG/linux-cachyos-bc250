@@ -37,7 +37,6 @@ Signed-off-by: duggasco <duggasco@gmail.com>
  1 file changed, 41 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
-index 00798d80479f..06df1e0a0c5d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 @@ -26,6 +26,13 @@
@@ -54,7 +53,7 @@ index 00798d80479f..06df1e0a0c5d 100644
  #include "amdgpu.h"
  #include "amdgpu_gfx.h"
  #include "amdgpu_psp.h"
-@@ -10131,6 +10138,40 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
+@@ -10131,6 +10138,43 @@
  	amdgpu_gfx_parse_disable_cu(adev, disable_masks, 4, 2);
  
  	mutex_lock(&adev->grbm_idx_mutex);
@@ -64,8 +63,9 @@ index 00798d80479f..06df1e0a0c5d 100644
 +		int bc_se, bc_sh;
 +		for (bc_se = 0; bc_se < adev->gfx.config.max_shader_engines; bc_se++) {
 +			for (bc_sh = 0; bc_sh < adev->gfx.config.max_sh_per_se; bc_sh++) {
-+				u32 bc_cc_orig, bc_cc_after, bc_spi_orig, bc_spi_after;
-+				if (bc250_cc_write_mode == 2 && (bc_se > 0 || bc_sh > 0))
++				u32 bc_cc_orig, bc_cc_after, bc_spi_orig, bc_spi_after, bc_rlc_orig;
++				if ((bc250_cc_write_mode == 1 || bc250_cc_write_mode == 2) &&
++				    (bc_se > 0 || bc_sh > 0))
 +					continue;
 +				gfx_v10_0_select_se_sh(adev, bc_se, bc_sh, 0xffffffff, 0);
 +				bc_cc_orig = RREG32_SOC15(GC, 0, mmCC_GC_SHADER_ARRAY_CONFIG);
@@ -74,10 +74,12 @@ index 00798d80479f..06df1e0a0c5d 100644
 +				bc_spi_orig = RREG32_SOC15(GC, 0, mmSPI_PG_ENABLE_STATIC_WGP_MASK);
 +				WREG32_SOC15(GC, 0, mmSPI_PG_ENABLE_STATIC_WGP_MASK, 0x1f);
 +				bc_spi_after = RREG32_SOC15(GC, 0, mmSPI_PG_ENABLE_STATIC_WGP_MASK);
++				bc_rlc_orig = RREG32_SOC15(GC, 0, mmRLC_PG_ALWAYS_ON_WGP_MASK);
 +				WREG32_SOC15(GC, 0, mmRLC_PG_ALWAYS_ON_WGP_MASK, 0x1f);
 +				if (bc250_cc_write_mode == 1 || bc250_cc_write_mode == 4) {
 +					WREG32_SOC15(GC, 0, mmCC_GC_SHADER_ARRAY_CONFIG, bc_cc_orig);
 +					WREG32_SOC15(GC, 0, mmSPI_PG_ENABLE_STATIC_WGP_MASK, bc_spi_orig);
++					WREG32_SOC15(GC, 0, mmRLC_PG_ALWAYS_ON_WGP_MASK, bc_rlc_orig);
 +					dev_info(adev->dev,
 +						"bc250-40cu-probe: se=%d sh=%d CC=0x%08x->0x%08x SPI=0x%08x->0x%08x (restored)",
 +						bc_se, bc_sh, bc_cc_orig, bc_cc_after, bc_spi_orig, bc_spi_after);
