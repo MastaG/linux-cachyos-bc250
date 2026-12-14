@@ -41,10 +41,10 @@ unchanged, so existing BC-250 shader caches stay valid.
  2 files changed, 29 insertions(+), 29 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index f6323e7b923..de75a28a62a 100644
+index 921ddd4a..45cfedd6 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
-@@ -380,30 +380,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
+@@ -382,30 +382,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
        return -1;
  #endif
  
@@ -100,10 +100,10 @@ index f6323e7b923..de75a28a62a 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index e0a38f232a0..5642c855785 100644
+index c0dfced3..cf462485 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
-@@ -8561,11 +8561,11 @@ bc250_fsr4_profile(const void *bytes, size_t size)
+@@ -8562,11 +8562,11 @@ bc250_fsr4_profile(const void *bytes, size_t size)
        if (profiles[i].size == size && profiles[i].hash == hash) {
           unsigned flags = profiles[i].flags;
           if (flags & 0x40000000u) {
@@ -117,7 +117,7 @@ index e0a38f232a0..5642c855785 100644
              flags |= 524304; /* Existing pointwise schedule, eight outputs. */
           return flags;
        }
-@@ -15073,7 +15073,7 @@ bc250_imageprep_spirv(const struct radv_compiler_info *compiler_info,
+@@ -15074,7 +15074,7 @@ bc250_imageprep_spirv(const struct radv_compiler_info *compiler_info,
         strcmp(stage->entrypoint, "main") ||
         (stage->spec_info && stage->spec_info->mapEntryCount) ||
         debug_get_bool_option("BC250_FSR4_DISABLE", false) ||
@@ -126,7 +126,7 @@ index e0a38f232a0..5642c855785 100644
         *size != sizeof(bc250_imageprep_original) ||
         memcmp(original, bc250_imageprep_original, sizeof(bc250_imageprep_original)))
        return original;
-@@ -15099,8 +15099,8 @@ bc250_resolution_guard_spirv(const struct radv_compiler_info *compiler_info,
+@@ -15100,8 +15100,8 @@ bc250_resolution_guard_spirv(const struct radv_compiler_info *compiler_info,
         strcmp(stage->entrypoint, "main") ||
         (stage->spec_info && stage->spec_info->mapEntryCount) ||
         spirv != (const uint32_t *)stage->spirv.data ||
