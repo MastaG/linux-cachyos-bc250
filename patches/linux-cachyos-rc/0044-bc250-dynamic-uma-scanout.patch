@@ -91,7 +91,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgp
 index 4bf188b..51f4141 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -245,6 +245,7 @@ int amdgpu_bc250_hdmi21 = 1;
+@@ -246,6 +246,7 @@ int amdgpu_bc250_hdmi21 = 1;
  int amdgpu_bc250_ch7218_quirk;
  int amdgpu_bc250_ch7218_vrr;
  int amdgpu_bc250_pcon_force_dsc;
@@ -99,7 +99,7 @@ index 4bf188b..51f4141 100644
  int amdgpu_user_partt_mode = AMDGPU_AUTO_COMPUTE_PARTITION_MODE;
  int amdgpu_umsch_mm;
  int amdgpu_seamless = -1; /* auto */
-@@ -1089,6 +1090,23 @@ module_param_named(bc250_ch7218_vrr, amdgpu_bc250_ch7218_vrr, int, 0444);
+@@ -1090,6 +1091,23 @@ module_param_named(bc250_ch7218_vrr, amdgpu_bc250_ch7218_vrr, int, 0444);
  MODULE_PARM_DESC(bc250_pcon_force_dsc, "BC-250: experimental, advertise a DSC 1.2a decoder and FEC on behalf of a DP-to-HDMI 2.1 adapter that reports none (0 = disabled (default), 1 = enabled)");
  module_param_named(bc250_pcon_force_dsc, amdgpu_bc250_pcon_force_dsc, int, 0444);
  
@@ -127,7 +127,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgp
 index e48e61d..11fd9fd 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -715,6 +715,22 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
+@@ -760,6 +760,22 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
  	}
  
  	initial_domain = (u32)(0xffffffff & args->in.domains);

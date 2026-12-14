@@ -40,7 +40,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 index 21a31bdfe..14b0e63e0 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -2118,7 +2118,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2140,7 +2140,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  {
  	struct amdgpu_bo_va_mapping *mapping;
  	struct amdgpu_vm *vm = ctx->vm;
@@ -48,7 +48,7 @@ index 21a31bdfe..14b0e63e0 100644
  
  	saddr /= AMDGPU_GPU_PAGE_SIZE;
  
-@@ -2128,8 +2127,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2150,8 +2149,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	}
  
  	if (&mapping->list == &bo_va->valids) {
@@ -57,7 +57,7 @@ index 21a31bdfe..14b0e63e0 100644
  		list_for_each_entry(mapping, &bo_va->invalids, list) {
  			if (mapping->start == saddr)
  				break;
-@@ -2151,15 +2148,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2173,15 +2170,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	mapping->bo_va = NULL;
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
@@ -91,7 +91,7 @@ index 21a31bdfe..14b0e63e0 100644
  /**
   * amdgpu_vm_bo_clear_mappings - remove all mappings in a specific range
   *
-@@ -2235,6 +2245,19 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2257,6 +2267,19 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(tmp, next, &removed, list) {
  		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
@@ -111,7 +111,7 @@ index 21a31bdfe..14b0e63e0 100644
  		bo_va = tmp->bo_va;
  		tmp->bo_va = NULL;
  		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, tmp);
-@@ -2371,11 +2394,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2403,11 +2426,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  		trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, mapping);
  	}

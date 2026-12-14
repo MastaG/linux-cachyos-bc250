@@ -57,7 +57,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/am
 index efd65b12ccd7..4df48a0676cf 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-@@ -261,6 +261,7 @@ extern int amdgpu_num_kcq;
+@@ -260,6 +260,7 @@ extern int amdgpu_num_kcq;
  extern int amdgpu_vcnfw_log;
  extern int amdgpu_sg_display;
  extern int amdgpu_bc250_hdmi21;
@@ -69,7 +69,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgp
 index 846963fbb7a6..61736bf4c398 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -243,6 +243,7 @@ int amdgpu_use_xgmi_p2p = 1;
+@@ -242,6 +242,7 @@ int amdgpu_use_xgmi_p2p = 1;
  int amdgpu_vcnfw_log;
  int amdgpu_sg_display = -1; /* auto */
  int amdgpu_bc250_hdmi21 = 1;
@@ -77,7 +77,7 @@ index 846963fbb7a6..61736bf4c398 100644
  int amdgpu_user_partt_mode = AMDGPU_AUTO_COMPUTE_PARTITION_MODE;
  int amdgpu_umsch_mm;
  int amdgpu_seamless = -1; /* auto */
-@@ -1039,6 +1040,25 @@ module_param_named(sg_display, amdgpu_sg_display, int, 0444);
+@@ -1027,6 +1028,25 @@ module_param_named(sg_display, amdgpu_sg_display, int, 0444);
  MODULE_PARM_DESC(bc250_hdmi21, "BC-250: HDMI 2.1 PCON and DSC on DCN201 (0 = disabled, 1 = enabled (default))");
  module_param_named(bc250_hdmi21, amdgpu_bc250_hdmi21, int, 0444);
  

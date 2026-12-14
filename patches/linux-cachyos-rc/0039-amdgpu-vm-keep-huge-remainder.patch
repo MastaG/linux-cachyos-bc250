@@ -32,7 +32,7 @@ bc250_kept_rewrites the ones written again.
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -2396,6 +2396,106 @@
+@@ -2418,6 +2418,106 @@
  MODULE_PARM_DESC(bc250_prt_remainder,
  		 "Clipped mappings keep their remainders' PTEs in the same GEM_VA (read-only marker, Y)");
  
@@ -139,7 +139,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  /**
   * amdgpu_vm_bo_clear_mappings - remove all mappings in a specific range
   *
-@@ -2414,7 +2514,8 @@
+@@ -2436,7 +2536,8 @@
  	struct amdgpu_bo_va_mapping *before, *after, *tmp, *next;
  	struct amdgpu_bo_va *bo_va;
  	LIST_HEAD(removed);
@@ -149,7 +149,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	int r;
  
  	r = amdgpu_vm_verify_parameters(ctx->adev, NULL, saddr, 0, size);
-@@ -2490,6 +2591,24 @@
+@@ -2512,6 +2613,24 @@
  		trace_amdgpu_vm_bo_unmap(NULL, tmp);
  	}
  
@@ -174,7 +174,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	/* Insert partial mapping before the range */
  	if (!list_empty(&before->list)) {
  		struct amdgpu_bo *bo = before->bo_va->base.bo;
-@@ -2498,6 +2617,10 @@
+@@ -2520,6 +2639,10 @@
  		if (before->flags & AMDGPU_VM_PAGE_PRT)
  			amdgpu_vm_prt_get(ctx->adev);
  
@@ -185,7 +185,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  		if (amdgpu_vm_is_bo_always_valid(ctx->vm, bo) &&
  		    !before->bo_va->base.moved)
  			amdgpu_vm_bo_needs_update(&before->bo_va->base);
-@@ -2513,6 +2636,10 @@
+@@ -2535,6 +2658,10 @@
  		if (after->flags & AMDGPU_VM_PAGE_PRT)
  			amdgpu_vm_prt_get(ctx->adev);
  
@@ -200,7 +200,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
 index 891b5af..024e8f9 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -673,6 +673,8 @@ void amdgpu_debugfs_vm_bo_info(struct amdgpu_vm *vm, struct seq_file *m);
+@@ -592,6 +592,8 @@ void amdgpu_debugfs_vm_bo_info(struct amdgpu_vm *vm, struct seq_file *m);
  #endif
  
  int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
@@ -213,7 +213,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c b/drivers/gpu/drm/amd/amd
 index cef4171..e0a220c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
-@@ -194,6 +194,29 @@ static bool amdgpu_vm_pt_descendant(struct amdgpu_device *adev,
+@@ -195,6 +195,29 @@ static bool amdgpu_vm_pt_descendant(struct amdgpu_device *adev,
  	return true;
  }
  

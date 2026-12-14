@@ -149,7 +149,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
  
  	uint64_t				max_pfn;
  	uint32_t				max_level;
-@@ -678,4 +683,6 @@
+@@ -652,4 +657,6 @@
  #define amdgpu_vm_bo_va_for_each_invalid_mapping(bo_va, mapping) \
  		list_for_each_entry(mapping, &(bo_va)->invalids, list)
  
@@ -159,7 +159,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1257,6 +1257,53 @@
+@@ -1279,6 +1279,53 @@
   *
   * Returns 0 or a negative errno (see the uapi).
   */
@@ -213,7 +213,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  			  u32 flags, u64 *out)
  {
-@@ -3147,6 +3194,7 @@
+@@ -3194,6 +3241,7 @@
  	vm->generation = amdgpu_vm_generation(adev, NULL);
  
  	mutex_init(&vm->eviction_lock);
@@ -221,7 +221,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	vm->evicting = false;
  	vm->tlb_fence_context = dma_fence_context_alloc(1);
  
-@@ -3371,9 +3419,11 @@
+@@ -3433,9 +3481,11 @@
  
  	dma_fence_put(vm->last_update);
  
@@ -233,7 +233,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	ttm_lru_bulk_move_fini(&adev->mman.bdev, &vm->lru_bulk_move);
  
-@@ -3473,6 +3523,13 @@
+@@ -3535,6 +3585,13 @@
  		args->out.flags = out;
  		return r;
  	}
@@ -247,7 +247,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	/* No valid flags defined yet */
  	if (args->in.flags)
-@@ -3483,7 +3540,10 @@
+@@ -3545,7 +3602,10 @@
  		/* We only have requirement to reserve vmid from gfxhub */
  		return amdgpu_vmid_alloc_reserved(adev, vm, AMDGPU_GFXHUB(0));
  	case AMDGPU_VM_OP_UNRESERVE_VMID:

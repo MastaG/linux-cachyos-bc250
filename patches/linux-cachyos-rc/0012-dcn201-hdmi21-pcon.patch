@@ -34,7 +34,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/am
 index 78a6f743137e..efd65b12ccd7 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-@@ -260,6 +260,7 @@ extern int amdgpu_num_kcq;
+@@ -259,6 +259,7 @@ extern int amdgpu_num_kcq;
  #define AMDGPU_UMSCHFW_LOG_SIZE (32 * 1024)
  extern int amdgpu_vcnfw_log;
  extern int amdgpu_sg_display;
@@ -46,7 +46,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgp
 index 17baedee3dda..846963fbb7a6 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -242,6 +242,7 @@ int amdgpu_smartshift_bias;
+@@ -241,6 +241,7 @@ int amdgpu_smartshift_bias;
  int amdgpu_use_xgmi_p2p = 1;
  int amdgpu_vcnfw_log;
  int amdgpu_sg_display = -1; /* auto */
@@ -54,7 +54,7 @@ index 17baedee3dda..846963fbb7a6 100644
  int amdgpu_user_partt_mode = AMDGPU_AUTO_COMPUTE_PARTITION_MODE;
  int amdgpu_umsch_mm;
  int amdgpu_seamless = -1; /* auto */
-@@ -1027,6 +1028,17 @@ module_param_named(vcnfw_log, amdgpu_vcnfw_log, int, 0444);
+@@ -1015,6 +1016,17 @@ module_param_named(vcnfw_log, amdgpu_vcnfw_log, int, 0444);
  MODULE_PARM_DESC(sg_display, "S/G Display (-1 = auto (default), 0 = disable)");
  module_param_named(sg_display, amdgpu_sg_display, int, 0444);
  
