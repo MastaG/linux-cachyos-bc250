@@ -250,7 +250,7 @@ timeline point signalled).
  13 files changed, 1888 insertions(+), 60 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/Makefile b/drivers/gpu/drm/amd/amdgpu/Makefile
-index 55b5d11f1..3551b2c28 100644
+index 63a2f5f..875bc6d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/Makefile
 +++ b/drivers/gpu/drm/amd/amdgpu/Makefile
 @@ -55,7 +55,7 @@ amdgpu-y += amdgpu_device.o amdgpu_reg_access.o amdgpu_doorbell_mgr.o amdgpu_kms
@@ -263,7 +263,7 @@ index 55b5d11f1..3551b2c28 100644
  	atombios_dp.o amdgpu_afmt.o amdgpu_trace_points.o \
  	atombios_encoders.o amdgpu_sa.o atombios_i2c.o \
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-index eb1324f69..73c8d9b46 100644
+index 914862b..fa6b20b 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 @@ -430,6 +430,9 @@ struct amdgpu_fpriv {
@@ -278,7 +278,7 @@ index eb1324f69..73c8d9b46 100644
  int amdgpu_file_to_fpriv(struct file *filp, struct amdgpu_fpriv **fpriv);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c
 new file mode 100644
-index 000000000..32cd9a693
+index 0000000..32cd9a6
 --- /dev/null
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.c
 @@ -0,0 +1,1261 @@
@@ -1545,7 +1545,7 @@ index 000000000..32cd9a693
 +}
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.h
 new file mode 100644
-index 000000000..0ef191023
+index 0000000..0ef1910
 --- /dev/null
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_bc250_winmap.h
 @@ -0,0 +1,20 @@
@@ -1570,7 +1570,7 @@ index 000000000..0ef191023
 +
 +#endif
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index 4bf188b30..bfdfda979 100644
+index 2cc4f0c..ed16f12 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 @@ -42,6 +42,7 @@
@@ -1581,16 +1581,16 @@ index 4bf188b30..bfdfda979 100644
  #include "amdgpu_dma_buf.h"
  #include "amdgpu_drv.h"
  #include "amdgpu_fdinfo.h"
-@@ -3161,7 +3162,7 @@ static const struct file_operations amdgpu_driver_kms_fops = {
+@@ -3186,7 +3187,7 @@ static const struct file_operations amdgpu_driver_kms_fops = {
  	.flush = amdgpu_flush,
  	.release = amdgpu_drm_release,
- 	.unlocked_ioctl = drm_ioctl,
+ 	.unlocked_ioctl = amdgpu_drm_ioctl,
 -	.mmap = drm_gem_mmap,
 +	.mmap = amdgpu_bc250_mmap,	/* drm_gem_mmap() but for window offsets */
  	.poll = drm_poll,
  	.read = drm_read,
  #ifdef CONFIG_COMPAT
-@@ -3211,7 +3212,8 @@ const struct drm_ioctl_desc amdgpu_ioctls_kms[] = {
+@@ -3236,7 +3237,8 @@ const struct drm_ioctl_desc amdgpu_ioctls_kms[] = {
  	DRM_IOCTL_DEF_DRV(AMDGPU_USERQ_WAIT, amdgpu_userq_wait_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
  	DRM_IOCTL_DEF_DRV(AMDGPU_GEM_LIST_HANDLES, amdgpu_gem_list_handles_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
  	DRM_IOCTL_DEF_DRV(AMDGPU_PROC_OPTIONS, amdgpu_proc_options_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
@@ -1601,7 +1601,7 @@ index 4bf188b30..bfdfda979 100644
  
  static const struct drm_driver amdgpu_kms_driver = {
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index af7482cca..c0dc57700 100644
+index ecc1e75..e8966a4 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 @@ -90,7 +90,8 @@ amdgpu_gem_add_input_fence(struct drm_file *filp,
@@ -1615,7 +1615,7 @@ index af7482cca..c0dc57700 100644
  				uint32_t syncobj_handle,
  				uint64_t point,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
-index b558336bc..940d62258 100644
+index 2286163..d982dc2 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
 @@ -26,6 +26,9 @@
@@ -1640,7 +1640,7 @@ index b558336bc..940d62258 100644
  			  struct drm_file *filp);
  int amdgpu_gem_op_ioctl(struct drm_device *dev, void *data,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
-index 01ac4f2a1..ecd520d37 100644
+index 01ac4f2..ecd520d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c
 @@ -47,6 +47,7 @@
@@ -1662,10 +1662,11 @@ index 01ac4f2a1..ecd520d37 100644
  
  	if (amdgpu_device_ip_get_ip_block(adev, AMD_IP_BLOCK_TYPE_UVD) != NULL)
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+index 4491f9f..bb3ceab 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1058,6 +1058,16 @@
- 	return result;
+@@ -1112,6 +1112,16 @@ amdgpu_vm_tlb_flush(struct amdgpu_vm_update_params *params,
+ 	}
  }
  
 +static int amdgpu_vm_bc250_batch_open(struct amdgpu_vm *vm,
@@ -1681,7 +1682,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  /**
   * amdgpu_vm_update_pdes - make sure that all directories are valid
   *
-@@ -1086,6 +1096,25 @@
+@@ -1141,6 +1151,33 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  	if (!drm_dev_enter(adev_to_drm(adev), &idx))
  		return -ENODEV;
  
@@ -1689,33 +1690,33 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +	if (vm->bc250_batch && !immediate) {
 +		struct amdgpu_vm_bc250_batch *b = vm->bc250_batch;
 +
-+		r = amdgpu_vm_bc250_batch_open(vm, b, NULL);
-+		if (r)
-+			goto error;
-+		b->params.pages_addr = NULL;
-+		b->params.override_pte = false;
++		r = amdgpu_vm_begin_critical(&b->params);
++		if (!r)
++			r = amdgpu_vm_bc250_batch_open(vm, b, NULL);
++		if (!r) {
++			b->params.pages_addr = NULL;
++			b->params.override_pte = false;
++		}
 +		list_for_each_entry(entry, &vm->kernel.needs_update, vm_status) {
-+			/* counted when the job is submitted */
++			if (r)
++				break;
++			/* flushed when the job is submitted */
 +			b->pdes_moved |= entry->moved;
 +			r = amdgpu_vm_pde_update(&b->params, entry);
-+			if (r)
-+				goto error;
 +		}
-+		goto idle;
++		amdgpu_vm_end_critical(&b->params);
++		if (!r)
++			list_for_each_entry_safe(entry, tmp,
++						 &vm->kernel.needs_update,
++						 vm_status)
++				amdgpu_vm_bo_idle(entry);
++		goto error_dev_exit;
 +	}
 +
- 	memset(&params, 0, sizeof(params));
- 	params.adev = adev;
- 	params.vm = vm;
-@@ -1112,6 +1141,7 @@
- 	if (flush_tlb_needed)
- 		atomic64_inc(&vm->tlb_seq);
- 
-+idle:
- 	list_for_each_entry_safe(entry, tmp, &vm->kernel.needs_update,
- 				 vm_status)
- 		amdgpu_vm_bo_idle(entry);
-@@ -1443,6 +1473,331 @@
+ 	chain = dma_fence_chain_alloc();
+ 	if (!chain) {
+ 		r = -ENOMEM;
+@@ -1471,6 +1508,330 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	return r;
  }
  
@@ -1841,9 +1842,9 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +	struct amdgpu_vm_update_params *p = &b->params;
 +	int r;
 +
-+	if (!b->tlb_cb) {
-+		b->tlb_cb = kmalloc_obj(*b->tlb_cb);
-+		if (!b->tlb_cb)
++	if (!b->chain) {
++		b->chain = dma_fence_chain_alloc();
++		if (!b->chain)
 +			return -ENOMEM;
 +	}
 +	if (b->open)
@@ -1851,8 +1852,8 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +
 +	p->bc250_ndw = b->ndw_hint;
 +	b->ndw_hint = 0;
-+	r = vm->update_funcs->prepare(p, sync,
-+				      AMDGPU_KERNEL_JOB_ID_VM_UPDATE_RANGE);
++	p->k_job_id = AMDGPU_KERNEL_JOB_ID_VM_UPDATE_RANGE;
++	r = vm->update_funcs->prepare(p, sync);
 +	if (r)
 +		return r;
 +	b->open = true;
@@ -1966,17 +1967,16 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +			}
 +		}
 +
-+		if (!r && p->needs_flush) {
++		if (!r && p->needs_flush)
 +			vm->bc250_flush_owed = false;
-+			amdgpu_vm_tlb_flush(p, vm->last_update, b->tlb_cb);
-+			b->tlb_cb = NULL;
++		/* moved PDEs flush as in amdgpu_vm_update_pdes(), never deferred */
++		if ((!r && p->needs_flush) || b->pdes_moved) {
++			amdgpu_vm_tlb_flush(p, b->chain, vm->last_update);
++			b->chain = NULL;
 +		}
 +		amdgpu_vm_pt_free_list(adev, p);
 +		amdgpu_vm_end_critical(p);
 +
-+		/* as amdgpu_vm_update_pdes() */
-+		if (b->pdes_moved)
-+			atomic64_inc(&vm->tlb_seq);
 +		b->jobs += p->bc250_jobs;
 +		amdgpu_vm_bc250_batch_reset(adev, vm, b);
 +	}
@@ -2008,8 +2008,8 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +	if (vm->use_cpu_for_update || vm->bc250_batch)
 +		return -EOPNOTSUPP;
 +
-+	b->tlb_cb = kmalloc_obj(*b->tlb_cb);
-+	if (!b->tlb_cb)
++	b->chain = dma_fence_chain_alloc();
++	if (!b->chain)
 +		return -ENOMEM;
 +	INIT_LIST_HEAD(&b->freed);
 +	b->ndw_hint = ndw_hint;
@@ -2039,19 +2039,20 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +		return 0;
 +	r = amdgpu_vm_bc250_batch_submit(adev, vm);
 +	vm->bc250_batch = NULL;
-+	kfree(b->tlb_cb);
-+	b->tlb_cb = NULL;
++	dma_fence_chain_free(b->chain);
++	b->chain = NULL;
 +	return r;
 +}
 +
  /**
   * amdgpu_vm_update_range - update a range in the vm page table
   *
-@@ -1477,9 +1832,21 @@
+@@ -1504,10 +1865,22 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+ 			   struct dma_fence **fence)
  {
- 	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
  	struct amdgpu_vm_update_params params;
 -	struct amdgpu_res_cursor cursor;
+ 	struct dma_fence_chain *chain;
  	int r, idx;
  
 +	if (vm->bc250_batch && !immediate && !unlocked) {
@@ -2070,7 +2071,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	if (!drm_dev_enter(adev_to_drm(adev), &idx))
  		return -ENODEV;
  
-@@ -1527,61 +1894,10 @@
+@@ -1555,61 +1928,10 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	if (r)
  		goto error_free;
  
@@ -2136,7 +2137,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	/* BC-250: a deferring GEM_VA skips the flush unless page tables are
  	 * freed by it; any other locked update pays the flush owed. */
-@@ -1965,6 +2281,19 @@
+@@ -1993,6 +2315,19 @@ int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
  			list_move_tail(&next->list, &run);
  		}
  
@@ -2157,7 +2158,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  					   true, false, &ctx->sync,
  					   start, last, 0, 0,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 27670d00f..f0854c867 100644
+index 9be395d..07ea105 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 @@ -414,6 +414,8 @@ struct amdgpu_vm {
@@ -2169,7 +2170,7 @@ index 27670d00f..f0854c867 100644
  
  	/* BC-250: the last locked page-table update submitted on each entity
  	 * ([0] delayed, [1] immediate), every BO's included; the updates of an
-@@ -504,6 +506,10 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+@@ -505,6 +507,10 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
  int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  			  struct amdgpu_vm *vm, bool immediate);
  void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm);
@@ -2181,10 +2182,10 @@ index 27670d00f..f0854c867 100644
  			  u32 flags, u64 *out);
  int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
-index 8ebb0b033..b2d3cefbf 100644
+index 36d2e31..7921b25 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
-@@ -102,6 +102,42 @@ struct amdgpu_vm_update_params {
+@@ -107,6 +107,42 @@ struct amdgpu_vm_update_params {
  	 * @tlb_flush_waitlist: temporary storage for BOs until tlb_flush
  	 */
  	struct list_head tlb_flush_waitlist;
@@ -2211,7 +2212,7 @@ index 8ebb0b033..b2d3cefbf 100644
 + */
 +struct amdgpu_vm_bc250_batch {
 +	struct amdgpu_vm_update_params params;
-+	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
++	struct dma_fence_chain *chain;
 +	/* mappings cleared in the open job, freed when it is submitted */
 +	struct list_head freed;
 +	/* other fences than vm->last_update the job's fence goes into (a PRT
@@ -2228,9 +2229,10 @@ index 8ebb0b033..b2d3cefbf 100644
  
  struct amdgpu_vm_update_funcs {
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
---- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c	2026-12-12 23:00:29.962382566 +0400
-+++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c	2026-12-12 23:00:29.962427870 +0400
-@@ -54,12 +54,17 @@
+index e53af3e..c5d7d59 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
+@@ -54,12 +54,17 @@ static int amdgpu_vm_sdma_alloc_job(struct amdgpu_vm_update_params *p,
  	ndw = AMDGPU_VM_SDMA_MIN_NUM_DW;
  	if (p->pages_addr)
  		ndw += count * 2;
@@ -2240,7 +2242,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/a
  	ndw = min(ndw, AMDGPU_VM_SDMA_MAX_NUM_DW);
  
  	r = amdgpu_job_alloc_with_ib(p->adev, entity, AMDGPU_FENCE_OWNER_VM,
- 				     ndw * 4, pool, k_job_id, &p->job);
+ 				     ndw * 4, pool, p->k_job_id, &p->job);
 -	if (r)
 +	if (r) {
 +		p->job = NULL;
@@ -2249,7 +2251,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/a
  
  	p->num_dw_left = ndw;
  	return 0;
-@@ -91,6 +96,7 @@
+@@ -90,6 +95,7 @@ static int amdgpu_vm_sdma_prepare(struct amdgpu_vm_update_params *p,
  	if (r) {
  		p->num_dw_left = 0;
  		amdgpu_job_free(p->job);
@@ -2257,7 +2259,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/a
  	}
  	return r;
  }
-@@ -122,6 +128,12 @@
+@@ -118,6 +124,12 @@ static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
  
  	WARN_ON(ib->length_dw > p->num_dw_left);
  	f = amdgpu_job_submit(p->job);
@@ -2271,7 +2273,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/a
  	if (p->unlocked) {
  		struct dma_fence *tmp = dma_fence_get(f);
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 84d373167..24abbbe08 100644
+index 84d3731..24abbbe 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
 @@ -60,6 +60,8 @@ extern "C" {
@@ -2457,6 +2459,3 @@ index 84d373167..24abbbe08 100644
  #define AMDGPU_HW_IP_GFX          0
  #define AMDGPU_HW_IP_COMPUTE      1
  #define AMDGPU_HW_IP_DMA          2
--- 
-2.52.0
-

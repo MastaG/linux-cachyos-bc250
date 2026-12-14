@@ -91,10 +91,10 @@ index 7f163d636..be550a444 100644
 +	/*
 +	 * The sequence is read with the fences, under the root reservation that
 +	 * every locked page-table update holds: each update it counts is one of
-+	 * the fences waited for below. A page-directory update (moved page
-+	 * tables) counts once, when it is submitted, so a sequence read after
-+	 * the waits could take in one submitted meanwhile and credit it before
-+	 * its PDEs are written. Read here, a later update only means less
++	 * the fences waited for below. Since 7.4-rc7 the sequence comes from a
++	 * fence chain and only moves when a flush's update has finished, so an
++	 * update still in flight here is waited for but not credited: the next
++	 * job flushes for it itself. Read here, a later update only means less
 +	 * credit.
 +	 */
 +	seq = amdgpu_vm_tlb_seq(vm);
