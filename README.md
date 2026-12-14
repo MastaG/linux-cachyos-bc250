@@ -30,6 +30,7 @@ Packages: <https://github.com/MastaG/linux-cachyos-bc250/releases/tag/repo>
 | `bc250-ch7218-fw` | Optional: UGREEN's updater and five firmware images for the UGREEN DP-to-HDMI 2.1 adapter, behind a manual flash command (see [docs/HDMI.md](docs/HDMI.md#ugreen-dp-to-hdmi-21-adapter-firmware-optional)) |
 | `bc250-vcn-fw` | Parked: the firmware file for the BC-250 VCN video-block experiment. No shipped kernel uses it (see [Hardware video (VCN)](#hardware-video-vcn-parked)) |
 | `bc250-pytorch` | Optional: PyTorch with ROCm built for the BC-250 GPU, in its own Python under `/opt` (see [docs/ROCM.md](docs/ROCM.md#pytorch-bc250-pytorch)). New: tested on one board so far |
+| `q36-git` | Optional: [QuarkStar (q36)](https://github.com/Ninnix/q36), Vulkan LLM inference written for the BC-250, built from its `main` branch. Not part of the meta package: `sudo pacman -S q36-git`. |
 | `linux-cachyos-bc250-meta` | Installs the recommended set in one go |
 
 Emulator packages for the BC-250 are maintained in a separate repository, with its own pacman repository: [bc250-emulators](https://github.com/MastaG/bc250-emulators).

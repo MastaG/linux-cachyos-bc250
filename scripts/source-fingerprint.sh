@@ -16,6 +16,7 @@ BC250_VRM_COMMIT="${BC250_VRM_COMMIT:-}"
 BC250_MEMORY_COMMIT="${BC250_MEMORY_COMMIT:-}"
 CACHYOS_MESA_COMMIT="${CACHYOS_MESA_COMMIT:-}"
 MESA_GIT_COMMIT="${MESA_GIT_COMMIT:-}"
+Q36_COMMIT="${Q36_COMMIT:-}"
 PROTONGE_TAG="${PROTONGE_TAG:-}"
 FAKENVAPI_TAG="${FAKENVAPI_TAG:-}"
 
@@ -43,6 +44,7 @@ case "$COMPONENT" in
     bc250-ch7218-fw) ;;
     bc250-vcn-fw) ;;
     bc250-pytorch) ;;
+    q36-git) ;;
     linux-cachyos-bc250-meta) ;;
     protonge-latest-bc250) ;;
     proton-cachyos-native-bc250) ;;
@@ -209,6 +211,31 @@ case "$COMPONENT" in
         {
             hash_files "$pkg_dir"/*
             hash_files "$ROOT_DIR/scripts/build-bc250-vcn-fw-package.sh" \
+                "$ROOT_DIR/scripts/repo-package-helpers.sh"
+        } | sha256sum | awk '{print $1}'
+        ;;
+
+    q36-git)
+        # Our PKGBUILD and shader patch, the scripts that build them, and the
+        # upstream main commit: a new commit in Ninnix/q36 rebuilds the package.
+        pkg_dir="$ROOT_DIR/packages/q36-git"
+        [[ -d "$pkg_dir" ]] || {
+            printf 'ERROR: missing package directory: %s\n' "$pkg_dir" >&2
+            exit 1
+        }
+        if [[ -z "$Q36_COMMIT" ]]; then
+            Q36_COMMIT="$("$ROOT_DIR/scripts/resolve-q36.sh")"
+        fi
+        [[ "$Q36_COMMIT" =~ ^[0-9a-f]{40}$ ]] || {
+            printf 'ERROR: invalid Q36_COMMIT: %s\n' "$Q36_COMMIT" >&2
+            exit 1
+        }
+        printf '%s\n' "$Q36_COMMIT" > "$TMP/q36-commit"
+        {
+            hash_files "$pkg_dir"/*
+            hash_files "$TMP/q36-commit" \
+                "$ROOT_DIR/scripts/build-q36-git-package.sh" \
+                "$ROOT_DIR/scripts/resolve-q36.sh" \
                 "$ROOT_DIR/scripts/repo-package-helpers.sh"
         } | sha256sum | awk '{print $1}'
         ;;
