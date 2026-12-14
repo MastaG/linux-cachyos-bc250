@@ -5,6 +5,8 @@ Two setups, both the fastest we measured on the board
 
 - **Chat (LLM):** Qwen3.8-27B with llama.cpp: about 27 tokens/s (31 on code), 32k context.
 - **Faster chat (LLM):** Inkling-2-Mini with a llama.cpp fork: about 47 tokens/s, 32k context.
+- **Fastest chat (LLM):** Qwen4-35B with QuarkStar (q36), an engine written for this board: about 70 tokens/s,
+  or 92 with speculative decoding.
 - **Images:** ComfyUI with SDXL-Lightning: a 1024×1024 image in about 20 s.
 
 Each needs most of the board's memory, so run one at a time.
@@ -219,6 +221,79 @@ only changes how fast prompts are read: writing stays at about 47 tokens/s.
 
 - It thinks before it answers by default, so give API requests room (`max_tokens` 1000+).
 - Like any local model it can state wrong facts with confidence. Check what matters.
+
+## Fastest chat: Qwen4-35B with QuarkStar
+
+[QuarkStar (q36)](https://github.com/Ninnix/q36) is an inference engine written for the BC-250: plain C with
+Vulkan compute shaders, no llama.cpp. It runs a small set of models, among them Qwen4-35B-A3B, a 35B
+mixture-of-experts model. It comes with its own server (`q36-server`) that speaks the OpenAI and Anthropic APIs.
+
+Measured on one board (40 CUs, GPU capped at 2000 MHz, game session stopped, q36 `dc61b6e`), with a 2,048-token
+prompt chunk and 128 generated tokens:
+
+| Setup | Reading a prompt | Writing | Notes |
+|---|---|---|---|
+| 2-bit (UD-IQ2_XXS), in memory | 605 tokens/s | 71 tokens/s | 10.3 GB of weights, loads in 23 s |
+| 2-bit, in memory, with MTP | 579 tokens/s | 92 tokens/s | 10.7 GB of weights |
+| 2-bit, streamed from SSD | 40 tokens/s | 37 tokens/s | no reason to use it: the 2-bit model fits in memory |
+| 4-bit (UD-Q4_K_M), streamed from SSD | 16 tokens/s | 14-17 tokens/s | 23.7 GB file, does not fit in memory; first load takes 7 minutes |
+
+The numbers at 4,096 tokens of context are within 6% of these. The SSD here is an NVMe drive; a slower disk
+makes the streamed rows slower.
+
+**MTP** (speculative decoding, `--mtp --mtp-draft 2`) lets a small predictor inside the model file guess the next
+token, and the model checks the guess together with its own next step. With greedy decoding the text is the same;
+writing is about 30% faster and reading a prompt about 4% slower, for 0.45 GB more memory. Above temperature 0 it
+changes how tokens are sampled, tool-call requests are decoded the ordinary way, and it does not work together
+with SSD streaming for this model.
+
+**Which one:** the 2-bit model with MTP, unless you need the 4-bit model's quality and can live with about
+15 tokens/s.
+
+### Install
+
+```bash
+sudo pacman -S q36-git
+q36-download-model qwen4-35b        # 2-bit: 11.9 GB + 21.8 GB shared table = 33.6 GB on disk
+q36-download-model qwen4-35b-q4     # optional, 4-bit: 23.7 GB more
+```
+
+The files land in `~/.local/share/q36/gguf`. The 21.8 GB table (`…engram-Q8_0.gguf_file`) is read from disk
+while the model runs and must stay next to the weights; both models share it.
+
+### Run
+
+Stop the game session first ([server mode](#before-you-start-server-mode)). Then, for a chat in the terminal:
+
+```bash
+cd ~/.local/share/q36
+q36 --vulkan -m gguf/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf --mtp --mtp-draft 2
+```
+
+Or as a server on `http://127.0.0.1:8000` (`--host 0.0.0.0` to reach it from other machines, `--port` to change
+the port):
+
+```bash
+cd ~/.local/share/q36
+q36-server --vulkan -m gguf/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf --ctx 32768 --mtp --mtp-draft 2
+```
+
+For the 4-bit model, use its file name and `--ssd-streaming` instead of the two MTP options:
+
+```bash
+q36-server --vulkan --ssd-streaming -m gguf/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --ctx 32768
+```
+
+The `ttm.pages_limit` parameter from the [table above](#kernel-parameters) is needed here as well.
+More options are in the package's own documentation under `/usr/share/doc/q36`.
+
+### Heat
+
+This engine reads prompts about eight times faster than it writes, and a long prompt keeps the GPU at full power
+the whole time. With small VRM heatsinks and the GPU at 2230 MHz, one of our boards switched itself off during a
+long-prompt test (contexts up to 16,000 tokens). At 2000 MHz the same board stayed at 78 °C in the short tests above. If your VRM
+heatsinks are small, cap the GPU clock at about 2000 MHz in the governor's configuration before feeding it long
+prompts, and watch `GPU VRM Temp` in `sensors` (see [Heat: long prompts](#heat-long-prompts)).
 
 ## Images: ComfyUI with SDXL-Lightning
 
