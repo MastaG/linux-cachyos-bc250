@@ -32,10 +32,10 @@ the flag with an AMDGPU_VA_OP_CLEAR, and the minor number is upstream's.
  4 files changed, 53 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 67bcbcf8cf37..9fcdaba1908c 100644
+index 0bf5c5e5063f..8872bd0767a0 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -842,12 +842,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+@@ -848,12 +848,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
@@ -52,7 +52,7 @@ index 67bcbcf8cf37..9fcdaba1908c 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -925,6 +926,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -931,6 +932,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	}
  
  	amdgpu_vm_update_ctx_init(&update_ctx, adev, &fpriv->vm);
@@ -61,7 +61,7 @@ index 67bcbcf8cf37..9fcdaba1908c 100644
  	/* Add input syncobj fences (if any) for synchronization. */
  	r = amdgpu_gem_add_input_fence(filp, &update_ctx,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 1c3c8b2e3a2a..7aefd7e3ed8a 100644
+index 8ac20db620fd..58d204fbc08d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 @@ -400,6 +400,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
@@ -135,10 +135,10 @@ index 1c3c8b2e3a2a..7aefd7e3ed8a 100644
  	LIST_HEAD(removed);
  	uint64_t eaddr;
  	int r;
-@@ -2165,8 +2199,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
- 		if (tmp->last > eaddr)
- 		    tmp->last = eaddr;
- 
+@@ -2159,8 +2193,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+ 	list_for_each_entry_safe(tmp, next, &removed, list) {
+ 		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
+ 		list_del(&tmp->list);
 +		bo_va = tmp->bo_va;
  		tmp->bo_va = NULL;
 -		list_add(&tmp->list, &ctx->freed);
@@ -146,7 +146,7 @@ index 1c3c8b2e3a2a..7aefd7e3ed8a 100644
  		trace_amdgpu_vm_bo_unmap(NULL, tmp);
  	}
  
-@@ -2294,9 +2329,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2288,9 +2323,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(mapping, next, &bo_va->valids, list) {
  		list_del(&mapping->list);
  		amdgpu_vm_it_remove(mapping, &vm->va);
@@ -159,7 +159,7 @@ index 1c3c8b2e3a2a..7aefd7e3ed8a 100644
  	list_for_each_entry_safe(mapping, next, &bo_va->invalids, list) {
  		list_del(&mapping->list);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 6c4caf6bfa0f..09bae6254a17 100644
+index 7963a08597f9..f07ce12b7107 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 @@ -293,6 +293,8 @@ struct amdgpu_vm_update_ctx {
@@ -171,7 +171,7 @@ index 6c4caf6bfa0f..09bae6254a17 100644
  };
  
  /**
-@@ -658,6 +660,9 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
+@@ -659,6 +661,9 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
  
  bool amdgpu_vm_is_bo_always_valid(struct amdgpu_vm *vm, struct amdgpu_bo *bo);
  

@@ -32,15 +32,14 @@ clipping a mapping keeps the remainders mapped. KytyPS5-Native reads it
 and stops pre-splitting PRT mappings around a replacement, one GEM_VA
 less per streamed map: 31% less GPU bind time per map on a BC-250.
 
-7.3 still has the clamp and the leak, so there the patch only adds the
-clearing and re-indents the clamp. If 8b899b15cb3f reaches 7.3.y the
-stable patch stops applying and has to restore the clamp, as on the RC.
+8b899b15cb3f reached 7.3.y in 7.3.9, so the stable patch restores the
+clamp as well, the same way the RC patch does.
 ---
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 99bba739..aa4db9f0 100644
+index a8fd9c92..a75ea39c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -2130,7 +2130,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2119,7 +2119,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  {
  	struct amdgpu_bo_va_mapping *mapping;
  	struct amdgpu_vm *vm = ctx->vm;
@@ -48,7 +47,7 @@ index 99bba739..aa4db9f0 100644
  
  	saddr /= AMDGPU_GPU_PAGE_SIZE;
  
-@@ -2140,8 +2139,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2129,8 +2128,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	}
  
  	if (&mapping->list == &bo_va->valids) {
@@ -57,7 +56,7 @@ index 99bba739..aa4db9f0 100644
  		list_for_each_entry(mapping, &bo_va->invalids, list) {
  			if (mapping->start == saddr)
  				break;
-@@ -2163,15 +2160,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2152,15 +2149,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	mapping->bo_va = NULL;
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
@@ -91,10 +90,11 @@ index 99bba739..aa4db9f0 100644
  /**
   * amdgpu_vm_bo_clear_mappings - remove all mappings in a specific range
   *
-@@ -2248,10 +2258,17 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2236,6 +2246,19 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+ 	list_for_each_entry_safe(tmp, next, &removed, list) {
  		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
- 
++
 +		/*
 +		 * Clear only the range that goes away. The split remainders keep
 +		 * their PTEs while they wait on the invalids list, so a queue that
@@ -102,16 +102,15 @@ index 99bba739..aa4db9f0 100644
 +		 * there. Unmapping or deleting such a remainder later clears its
 +		 * PTEs, see amdgpu_vm_bo_unmap() and amdgpu_vm_bo_del().
 +		 */
- 		if (tmp->start < saddr)
--		    tmp->start = saddr;
++		if (tmp->start < saddr)
 +			tmp->start = saddr;
- 		if (tmp->last > eaddr)
--		    tmp->last = eaddr;
++		if (tmp->last > eaddr)
 +			tmp->last = eaddr;
- 
++
  		bo_va = tmp->bo_va;
  		tmp->bo_va = NULL;
-@@ -2388,11 +2405,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+ 		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, tmp);
+@@ -2371,11 +2394,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  		trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, mapping);
  	}

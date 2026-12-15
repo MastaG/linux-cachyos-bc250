@@ -28,6 +28,15 @@ match their RC form (the TLB fence API is the 7.4 one), `0036` only around that,
 lost its VCP-rule hunk because 7.3.8 no longer has that rule. The other patches are unchanged
 and still apply without fuzz.
 
+**Rebasing onto 7.3.9 (2026-12-15).** `cachyos-7.3.9-1` brings upstream `8b899b15cb3f`
+("drm/amdgpu: clear the entire mapping when partially unmapping", in 7.4 since rc5): it
+drops the clamp of the removed mappings to the unmapped range in
+`amdgpu_vm_bo_clear_mappings()`. Three patches changed, all in that loop and all now
+matching their RC form: `0030` and `0031` only lost the clamp from their context (same
+changed lines as before), and `0033` restores the clamp (with its comment) instead of
+re-indenting it, as on the RC, so partial unmaps keep clearing only the unmapped range.
+The other patches are unchanged and still apply without fuzz.
+
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
 applied in order to a clean `cachyos-7.4-rc1-1` tree and regenerated from it, keeping
@@ -204,9 +213,9 @@ update, which leaves them unmapped until then. KFD and user queues read them in
 between: on rc5, KytyPS5-Native stopped on a GPU read fault seconds after a
 title started drawing. The patch clears only the requested range again, as
 before rc5, and fixes the leak where it is: an invalids-list mapping gets its
-PTEs cleared like a valid one when it is unmapped or its BO is deleted. 7.3
-still has the clamp, so the stable patch only adds the clearing; if
-8b899b15cb3f reaches 7.3.y it stops applying and needs the RC version.
+PTEs cleared like a valid one when it is unmapped or its BO is deleted.
+8b899b15cb3f reached 7.3.y in 7.3.9, so since then the stable patch restores
+the clamp the same way the RC patch does.
 `amdgpu.bc250_prt_remainder` (read-only, `Y`) tells userspace about it:
 KytyPS5-Native reads it and stops pre-splitting PRT mappings around a
 replacement, one GEM_VA less per streamed map (31% less GPU bind time per map

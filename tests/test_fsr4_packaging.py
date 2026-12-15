@@ -542,9 +542,6 @@ class KernelPatchSetTests(unittest.TestCase):
             "7.4-rc7 keeps the TLB flush sequence in a dma_fence_chain (amdgpu_vm_tlb_flush takes a "
             "chain node and wants the eviction lock): the RC settle allocates a node and leaves the "
             "flush owed if it cannot; 7.3 has the callback struct and bumps the atomic sequence",
-        "amdgpu-vm-keep-partial-unmap-remainders.patch":
-            "7.4-rc5 dropped the partial-unmap clamp (upstream 8b899b15cb3f), so the RC patch "
-            "adds it back; 7.3 still has it and the stable patch only re-indents it",
         "bc250-vm-live-flush.patch":
             "7.3's VMID manager is struct amdgpu_vmid_mgr walked by num_ids (7.4: amdgpu_kq_vmid_mgr "
             "with a vmid_mask), and 7.3's VM fini puts last_tlb_flush (7.4: last_seq_flush, last_tlb_inv)",
