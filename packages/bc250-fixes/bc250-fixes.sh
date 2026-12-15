@@ -76,29 +76,30 @@ if [ -x "$LAVD" ] && "$LAVD" --help 2>&1 | grep -q -- '--no-futex-boost' \
     } >> "$SCX_CONF"
 fi
 
-# vm.swappiness 100 -> 10, ONCE. CachyOS ships 100 (cachyos-settings) and our image
-# did too, which lets the kernel push a running PS5 game's memory into zswap and
-# fault it back in. In a dense-city drive of PPSA38500 on 2026-12-15, switching to
-# 10 live cut the game's major page faults from 12/s to 2/s, zswap writes from 139/s
-# to 43/s and TLB shootdown interrupts by about 30%, and it played smoother. Only
-# when the running value is 100 and only once: /etc/.swappiness_tweaked marks it
-# done, so a user who sets it back to 100 keeps 100. The value goes into
-# /etc/sysctl.d/99-swappiness.conf (sorts after cachyos-settings' 70-, our image
-# writes the same file). Paths and commands overridable for the tests.
+# vm.swappiness 100 -> 10, ONCE. Our image and customer update wrote
+# "vm.swappiness = 100" to /etc/sysctl.d/99-swappiness.conf, which lets the kernel
+# push a running PS5 game's memory into zswap and fault it back in. In a dense-city
+# drive of PPSA38500 on 2026-12-15, switching to 10 live cut the game's major page
+# faults from 12/s to 2/s, zswap writes from 139/s to 43/s and TLB shootdown
+# interrupts by about 30%, and it played smoother. Only an existing
+# "vm.swappiness = 100" line in /etc/sysctl.conf or /etc/sysctl.d/*.conf is
+# changed: no file or line is added, and cachyos-settings' own file in /usr/lib is
+# left alone. /etc/.swappiness_tweaked marks it done, so a user who sets 100 again
+# keeps it. Paths and commands overridable for the tests.
 ETC="${BC250_ETC:-/etc}"
 SYSCTL="${BC250_SYSCTL:-sysctl}"
 SWAP_MARK="$ETC/.swappiness_tweaked"
-SWAP_CONF="$ETC/sysctl.d/99-swappiness.conf"
-if [ ! -e "$SWAP_MARK" ] && [ "$("$SYSCTL" -n vm.swappiness 2>/dev/null)" = 100 ]; then
-    mkdir -p "$ETC/sysctl.d"
-    if [ -f "$SWAP_CONF" ] && grep -q '^[[:space:]]*vm\.swappiness[[:space:]]*=' "$SWAP_CONF"; then
-        sed -i 's/^[[:space:]]*vm\.swappiness[[:space:]]*=.*/vm.swappiness = 10/' "$SWAP_CONF"
-    else
-        printf 'vm.swappiness = 10\n' >> "$SWAP_CONF"
-    fi
-    if "$SYSCTL" -q -w vm.swappiness=10 >/dev/null 2>&1; then
-        printf '==> bc250-fixes: vm.swappiness 100 -> 10 (%s), once\n' "$SWAP_CONF"
-        printf 'vm.swappiness set to 10 by bc250-fixes on %s; delete this file to let it do so again\n' "$(date +%F)" > "$SWAP_MARK"
+SWAP_RE='^[[:space:]]*vm\.swappiness[[:space:]]*=[[:space:]]*100[[:space:]]*$'
+if [ ! -e "$SWAP_MARK" ]; then
+    changed=""
+    for f in "$ETC/sysctl.conf" "$ETC"/sysctl.d/*.conf; do
+        [ -f "$f" ] && grep -q "$SWAP_RE" "$f" || continue
+        sed -i "s/$SWAP_RE/vm.swappiness = 10/" "$f" && changed="$changed $f"
+    done
+    if [ -n "$changed" ]; then
+        "$SYSCTL" -q -w vm.swappiness=10 >/dev/null 2>&1 || true
+        printf '==> bc250-fixes: vm.swappiness 100 -> 10 in%s, once\n' "$changed"
+        printf 'vm.swappiness 100 -> 10 by bc250-fixes on %s in%s; delete this file to let it do so again\n' "$(date +%F)" "$changed" > "$SWAP_MARK"
     fi
 fi
 
