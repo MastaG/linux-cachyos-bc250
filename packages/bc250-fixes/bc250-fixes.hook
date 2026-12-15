@@ -12,6 +12,11 @@
 #   scx-scheds        scx_lavd's Auto mode gets --no-futex-boost in
 #                     /etc/scx_loader.toml (no futex BPF hooks), unless the user
 #                     configured lavd there already
+#   bc250-fixes       once each (marker files in /etc, so a user's later choice is
+#                     kept): vm.swappiness 100 -> 10 (/etc/.swappiness_tweaked);
+#                     amdgpu.bc250_dynamic_uma=1 in /etc/default/limine on boards
+#                     with a 256 or 512 MiB carve-out that boot with Limine, then
+#                     limine-mkinitcpio (/etc/.dynamic_uma)
 
 [Trigger]
 Operation = Install

@@ -25,7 +25,7 @@ Packages: <https://github.com/MastaG/linux-cachyos-bc250/releases/tag/repo>
 | `protonge-latest-bc250` | GE-Proton with FSR4 ready to go |
 | `bc250-dual-audio` | Dolby Digital 5.1 output over DisplayPort |
 | `bc250-cec` | Identifies as `SteamOS` over HDMI CEC; retrains the link when the display powers on or switches to the board |
-| `bc250-fixes` | Small corrections for other packages: a pacman hook that repairs the broken Return to Gaming Mode shortcut from `cachyos-handheld`, makes the Steam beta's `/run/host/...` tool paths resolve, removes `steamos-manager` -- whose session-switch half does not work against this image's display manager, so *Switch to Desktop* bounces back to Steam -- and runs the kernel's `ksoftirqd` threads at real-time priority (`bc250-ksoftirqd-rt.service`), above KytyPS5-Native's real-time game threads, so GPU page-table updates are not starved (late flushes, game watchdog aborts, GPU page faults), and starts the `scx_lavd` scheduler without its futex boosting (`--no-futex-boost` in `/etc/scx_loader.toml`, unless you configured lavd there yourself): its futex hooks cost CPU on every wake of a game's threads and can leave a thread stuck behind a pinned real-time thread |
+| `bc250-fixes` | Small corrections for other packages: a pacman hook that repairs the broken Return to Gaming Mode shortcut from `cachyos-handheld`, makes the Steam beta's `/run/host/...` tool paths resolve, removes `steamos-manager` -- whose session-switch half does not work against this image's display manager, so *Switch to Desktop* bounces back to Steam -- and runs the kernel's `ksoftirqd` threads at real-time priority (`bc250-ksoftirqd-rt.service`), above KytyPS5-Native's real-time game threads, so GPU page-table updates are not starved (late flushes, game watchdog aborts, GPU page faults), and starts the `scx_lavd` scheduler without its futex boosting (`--no-futex-boost` in `/etc/scx_loader.toml`, unless you configured lavd there yourself): its futex hooks cost CPU on every wake of a game's threads and can leave a thread stuck behind a pinned real-time thread. Once each, and never again after (marker files `/etc/.swappiness_tweaked` and `/etc/.dynamic_uma`, so your own later choice stays): `vm.swappiness` 100 -> 10 (in a dense-city drive this cut a PS5 game's major page faults from 12/s to 2/s), and on boards with a 256 or 512 MiB carve-out that boot with Limine, `amdgpu.bc250_dynamic_uma=1` added to the existing line in `/etc/default/limine` plus `limine-mkinitcpio` ([below](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)); GRUB and systemd-boot systems are left alone |
 | `bc250-paccache-cleanup` | Optional: empties the pacman package cache after every update, to save disk space |
 | `bc250-ch7218-fw` | Optional: UGREEN's updater and five firmware images for the UGREEN DP-to-HDMI 2.1 adapter, behind a manual flash command (see [docs/HDMI.md](docs/HDMI.md#ugreen-dp-to-hdmi-21-adapter-firmware-optional)) |
 | `bc250-vcn-fw` | Parked: the firmware file for the BC-250 VCN video-block experiment. No shipped kernel uses it (see [Hardware video (VCN)](#hardware-video-vcn-parked)) |
@@ -936,7 +936,7 @@ Each of these is genuinely optional; the defaults are fine.
   TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
   or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
 - **[Small VRAM carve-out in Game Mode](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)** (`bc250-dynamic-uma-scanout.patch`) —
-  off by default, **testers wanted**; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
+  off in the kernel, turned on once by `bc250-fixes` on 256/512 MiB carve-outs with Limine; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
   buffers go to GTT so a game cannot fill the memory the display scans out from (Gamescope aborting
   with `Failed to pin framebuffer: -ENOMEM`, issue #28).
 - **[AMDGPU scheduler tuning](#optional-amdgpu-scheduler-tuning)** — `sched_policy=2`
@@ -959,8 +959,9 @@ Each of these is genuinely optional; the defaults are fine.
 
 ## Call for testers: a free VRAM carve-out for the screen (`bc250_dynamic_uma`)
 
-**Off by default, and we need reports before it can become the default.** If you have a BC-250 with the usual
-512 MB (or 1 GiB) VRAM carve-out, please try it and tell us how it goes in
+**Turned on once by `bc250-fixes` (from pkgrel 8) on boards with a 256 or 512 MiB carve-out that boot with Limine**;
+the kernel default is still off, and other boards (1 GiB or more, GRUB, systemd-boot) can enable it by hand as below.
+If you remove it, it stays removed (`/etc/.dynamic_uma` records that it was done). Reports are still welcome in
 [issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28).
 
 **What it is for.** On this board every picture that goes to the screen has to sit in one contiguous block inside

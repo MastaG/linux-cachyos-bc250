@@ -76,4 +76,80 @@ if [ -x "$LAVD" ] && "$LAVD" --help 2>&1 | grep -q -- '--no-futex-boost' \
     } >> "$SCX_CONF"
 fi
 
+# vm.swappiness 100 -> 10, ONCE. CachyOS ships 100 (cachyos-settings) and our image
+# did too, which lets the kernel push a running PS5 game's memory into zswap and
+# fault it back in. In a dense-city drive of PPSA38500 on 2026-12-15, switching to
+# 10 live cut the game's major page faults from 12/s to 2/s, zswap writes from 139/s
+# to 43/s and TLB shootdown interrupts by about 30%, and it played smoother. Only
+# when the running value is 100 and only once: /etc/.swappiness_tweaked marks it
+# done, so a user who sets it back to 100 keeps 100. The value goes into
+# /etc/sysctl.d/99-swappiness.conf (sorts after cachyos-settings' 70-, our image
+# writes the same file). Paths and commands overridable for the tests.
+ETC="${BC250_ETC:-/etc}"
+SYSCTL="${BC250_SYSCTL:-sysctl}"
+SWAP_MARK="$ETC/.swappiness_tweaked"
+SWAP_CONF="$ETC/sysctl.d/99-swappiness.conf"
+if [ ! -e "$SWAP_MARK" ] && [ "$("$SYSCTL" -n vm.swappiness 2>/dev/null)" = 100 ]; then
+    mkdir -p "$ETC/sysctl.d"
+    if [ -f "$SWAP_CONF" ] && grep -q '^[[:space:]]*vm\.swappiness[[:space:]]*=' "$SWAP_CONF"; then
+        sed -i 's/^[[:space:]]*vm\.swappiness[[:space:]]*=.*/vm.swappiness = 10/' "$SWAP_CONF"
+    else
+        printf 'vm.swappiness = 10\n' >> "$SWAP_CONF"
+    fi
+    if "$SYSCTL" -q -w vm.swappiness=10 >/dev/null 2>&1; then
+        printf '==> bc250-fixes: vm.swappiness 100 -> 10 (%s), once\n' "$SWAP_CONF"
+        printf 'vm.swappiness set to 10 by bc250-fixes on %s; delete this file to let it do so again\n' "$(date +%F)" > "$SWAP_MARK"
+    fi
+fi
+
+# amdgpu.bc250_dynamic_uma=1 on the kernel command line, ONCE, for boards with a
+# 256 or 512 MiB VRAM carve-out that boot with Limine. With a small carve-out a
+# DX12 game fills it and Gamescope aborts with "Failed to pin framebuffer: -ENOMEM"
+# (kernel issue #28), and RDR2 showed block corruption right after that message
+# (#38); the switch puts application buffers in GTT and keeps 128 MiB of the
+# carve-out for the screen. Only when /etc/default/limine exists, Limine is the boot
+# loader (a limine.conf next to it) and limine-mkinitcpio is installed: GRUB and
+# systemd-boot systems are left alone. The parameter is appended inside the
+# existing KERNEL_CMDLINE[default] line (no new line). /etc/.dynamic_uma marks it
+# done, also when the parameter was already there, so a user who removes it keeps
+# it removed. Takes effect at the next boot. Paths overridable for the tests.
+UMA_MARK="$ETC/.dynamic_uma"
+LIMINE_DEFAULT="${BC250_LIMINE_DEFAULT:-/etc/default/limine}"
+LIMINE_MK="${BC250_LIMINE_MKINITCPIO:-/usr/bin/limine-mkinitcpio}"
+DRM="${BC250_DRM_DIR:-/sys/class/drm}"
+carveout_mib() {
+    for c in "$DRM"/card[0-9]*; do
+        [ "$(cat "$c/device/vendor" 2>/dev/null)" = 0x1002 ] || continue
+        case "$(cat "$c/device/device" 2>/dev/null)" in 0x13fe|0x143f) ;; *) continue ;; esac
+        t=$(cat "$c/device/mem_info_vram_total" 2>/dev/null) || continue
+        [ -n "$t" ] && { echo $((t / 1048576)); return; }
+    done
+}
+limine_conf_present() {
+    esp=$(sed -n 's/^[[:space:]]*ESP_PATH="\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$LIMINE_DEFAULT" 2>/dev/null | head -n 1)
+    for f in "${esp:+$esp/limine.conf}" "${esp:+$esp/EFI/limine/limine.conf}" /boot/limine.conf /boot/EFI/limine/limine.conf /efi/limine.conf /efi/EFI/limine/limine.conf; do
+        [ -n "$f" ] && [ -f "${BC250_ROOT:-}$f" ] && return 0
+    done
+    return 1
+}
+if [ ! -e "$UMA_MARK" ] && [ -f "$LIMINE_DEFAULT" ] && [ -x "$LIMINE_MK" ] && limine_conf_present; then
+    mib=$(carveout_mib)
+    if [ "$mib" = 256 ] || [ "$mib" = 512 ]; then
+        if grep -q 'amdgpu\.bc250_dynamic_uma=' "$LIMINE_DEFAULT"; then
+            printf 'already set in %s, not added by bc250-fixes\n' "$LIMINE_DEFAULT" > "$UMA_MARK"
+        elif grep -q '^KERNEL_CMDLINE\[default\]+\{0,1\}="[^"]*"[[:space:]]*$' "$LIMINE_DEFAULT"; then
+            cp -p "$LIMINE_DEFAULT" "$LIMINE_DEFAULT.bc250-fixes.bak"
+            sed -i '0,/^\(KERNEL_CMDLINE\[default\]+\{0,1\}="[^"]*\)"[[:space:]]*$/s//\1 amdgpu.bc250_dynamic_uma=1"/' "$LIMINE_DEFAULT"
+            if grep -q 'amdgpu\.bc250_dynamic_uma=1' "$LIMINE_DEFAULT" && "$LIMINE_MK" >/dev/null 2>&1; then
+                printf '==> bc250-fixes: amdgpu.bc250_dynamic_uma=1 added to %s (%s MiB carve-out), active after a reboot\n' "$LIMINE_DEFAULT" "$mib"
+                printf 'amdgpu.bc250_dynamic_uma=1 added by bc250-fixes on %s (carve-out %s MiB); delete this file to let it do so again\n' "$(date +%F)" "$mib" > "$UMA_MARK"
+                rm -f "$LIMINE_DEFAULT.bc250-fixes.bak"
+            else
+                mv -f "$LIMINE_DEFAULT.bc250-fixes.bak" "$LIMINE_DEFAULT"
+                printf 'WARNING: bc250-fixes could not add amdgpu.bc250_dynamic_uma=1 (limine-mkinitcpio failed); left unchanged\n' >&2
+            fi
+        fi
+    fi
+fi
+
 exit 0
