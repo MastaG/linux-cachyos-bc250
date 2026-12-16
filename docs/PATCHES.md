@@ -1306,7 +1306,7 @@ amdgpu.cs_activity_cache_ms=50 amdgpu.cs_metrics_cache_ms=50
 The workflow resolves a single exact commit from `CachyOS/CachyOS-PKGBUILDS` and downloads the current stable Mesa packaging from that revision.  
 The upstream Mesa version and epoch remain unchanged; the GitHub Actions run number is appended to `pkgrel`.
 
-All seven BC-250 Mesa patches are applied at build time, in order:
+All eight BC-250 Mesa patches are applied at build time, in order:
 
 ```text
 patches/mesa/0001-gfx1013-compute-queue-fix.patch
@@ -1316,6 +1316,7 @@ patches/mesa/0004-bc250-fsr4-combined-unroll.patch
 patches/mesa/0005-bc250-fsr4-imageprep-texture.patch
 patches/mesa/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa/0007-bc250-fsr4-production-defaults.patch
+patches/mesa/0008-bc250-kyty-dcc-import.patch
 ```
 
 The stable set is based on Mesa 26.3.0 (CachyOS since 2026-11-11). 26.3 branched from Mesa main in mid-October, so its `0002` is the Mesa main port, with the code that three later main changes touch (the command-buffer upload buffer, the PS input setup and the indirect Mesh draw packets) taken from the 26.2 port. The patch header lists them.
@@ -1398,10 +1399,25 @@ Stable Mesa is built with:
 -march=x86-64-v3 -mtune=znver2
 ```
 
+### KytyPS5 DCC display-buffer import (`0008`)
+
+**Off unless `RADV_BC250_KYTY_DCC_IMPORT=1`** (read once when the Vulkan device is created, GFX1013 only). Unset, the driver is byte-for-byte the `0001`-`0007` driver in behaviour: nothing is listed, created or skipped differently, so no Steam game is affected. KytyPS5-Native sets the variable in its own process only.
+
+Purpose: a PS5 title can draw its display buffers with DCC and keep the DCC metadata in a separate allocation (GT7: pixels at `0x200a00000 + n*0x1fe0000`, metadata at `0x1200000000 + n*0x30000`, `DCC_CONTROL 0x80208`: 64-byte compressed blocks, independent 64-byte blocks, pipe-aligned). Stock RADV cannot import that as a Vulkan image: it wants the DCC plane right after the pixels in the same memory, refuses `DISJOINT` for modifiers, lists no GFX10 modifier with 64-byte blocks, and would overwrite the live metadata with clear codes on an `UNDEFINED` transition. Kyty therefore copies such buffers to a plain buffer in a GPU pass inside the title's frame.
+
+With the switch on:
+
+- modifier `0x020000000091bb02` (GFX10 `64K_R_X`, DCC, 64B max compressed, independent 64B, pipe-aligned, constant encode, `PIPE_XOR_BITS` from the chip) is listed for 32bpp colour formats, with sampled, transfer-source, blit-source and `DISJOINT` features only (read-only);
+- an image created `DISJOINT` with it gets a private virtual BO, as sparse images do; memory plane 0 (pixels) is page-mapped at its start and memory plane 1 (DCC) at the surface's metadata offset, each from its own `VkDeviceMemory` at the page-aligned `pPlaneLayouts` offset (`vkBindImageMemory2` with `VkBindImagePlaneMemoryInfo`, `MEMORY_PLANE_0/1`);
+- layout transitions never touch these images' metadata;
+- `ac_surface`'s debug assert that NAVI10/GFX1013 L2 supports only independent 128B blocks lets this modifier through: the PS5 title's colour block wrote the DCC on the same chip, and only the texture unit reads it.
+
+Checked here: applies on top of `0001`-`0007` against Mesa 26.3.2; the driver builds; a test on Mesa's amdgpu drm-shim (no GPU, test-only GFX1013 device entry) passes 19 checks: unset, nothing is listed and the first `UNDEFINED` barrier clears the DCC as stock RADV does; set, the modifier is listed read-only with `DISJOINT`, a two-allocation import is sized, bound, viewed and destroyed, bad offsets and short memory are refused, and the barrier leaves the DCC alone; addrlib on a 16-pipe GFX10.1 model gives 3840x2160 2_10_10_10 pixels of `0x1fe0000` bytes (GT7's buffer spacing) and DCC of `0x28000` bytes at a 4 KiB-aligned offset (inside GT7's `0x30000` spacing). Not checked: a run on a BC-250, the box's `GB_ADDR_CONFIG`, whether the texture unit decodes 64-byte blocks correctly on GFX1013 (Kyty's in-frame copy already reads GT7's DCC that way), lib32 and mesa-git builds.
+
 ## Patched stable CachyOS lib32-mesa
 
 `lib32-mesa` comes directly from the current CachyOS `mesa/lib32-mesa/PKGBUILD` at the same pinned packaging commit.  
-It receives the same seven-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
+It receives the same eight-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
 
 The clean Arch build container explicitly enables `[multilib]` before dependency resolution.
 
@@ -1418,7 +1434,7 @@ mesa-git
 lib32-mesa-git
 ```
 
-The Git variant carries a separately rebased copy of the same seven-patch series:
+The Git variant carries a separately rebased copy of `0001`-`0007` (`0008` is stable-only for now):
 
 ```text
 patches/mesa-git/0001-gfx1013-compute-queue-fix.patch
