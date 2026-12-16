@@ -41,7 +41,7 @@ unchanged, so existing BC-250 shader caches stay valid.
  2 files changed, 29 insertions(+), 29 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 921ddd4a..45cfedd6 100644
+index 6b8da2e8..54dcd64e 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -382,30 +382,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)

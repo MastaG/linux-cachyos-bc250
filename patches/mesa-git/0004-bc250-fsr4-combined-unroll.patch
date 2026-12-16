@@ -45,7 +45,7 @@ index 1f57984b..8682e604 100644
 +   return nir_shader_intrinsics_pass(nir, fixup_smem_loads_null_prt, nir_metadata_control_flow, &s);
  }
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 2e08be78..73aa399e 100644
+index 331246f0..9d843b9d 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -382,6 +382,11 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)

@@ -40,7 +40,7 @@ upgrade-from-previous/0003-resolution-over-composed.patch
  2 files changed, 96 insertions(+)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 6e6ae656..921ddd4a 100644
+index af5e37ef..6b8da2e8 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -394,7 +394,19 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)

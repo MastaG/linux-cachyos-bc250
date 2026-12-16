@@ -31,7 +31,7 @@ Origin: bc250-fsr4-20260906 research kit, source/composed-over-2.84.patch
  2 files changed, 4176 insertions(+), 5 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 73aa399e..6e6ae656 100644
+index 9d843b9d..af5e37ef 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -386,6 +386,14 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
