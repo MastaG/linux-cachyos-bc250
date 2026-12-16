@@ -81,6 +81,7 @@ bc250-ch7218-fw
 bc250-vcn-fw
 bc250-pytorch                 (optional: see below)
 q36-git                       (optional: see below)
+gamescope                     (temporary, optional: see below)
 linux-cachyos-bc250-meta
 protonge-latest-bc250
 proton-cachyos-native-bc250
@@ -114,6 +115,7 @@ After the changed components are added, `scripts/finalize-repository.sh` validat
 `proton-cachyos-slr-bc250` is optional: a component that has never published has nothing to carry forward, so its first failed build must not block publishing everything else.
 `bc250-pytorch` is optional too: there is no package until `rocm/update-pkgbuild.sh` points its PKGBUILD at a wheel build; until then its build stages nothing and records only its fingerprint.
 `q36-git` is optional as well. It builds [Ninnix/q36](https://github.com/Ninnix/q36) from its `main` branch: each run resolves the newest commit (`scripts/resolve-q36.sh`; repository variable `Q36_REF` pins a full 40-character commit hash), and a new upstream commit rebuilds only this package. Because it follows `main`, a build can fail when upstream changes the code our two packaging edits touch (`packages/q36-git/PKGBUILD` says which); the previous package then stays published.
+`gamescope` is temporary and optional: CachyOS's own `gamescope` and `lib32-gamescope` PKGBUILDs, copied unchanged into `packages/` (each `UPSTREAM` file names the CachyOS-PKGBUILDS commit), built because CachyOS's binary repositories lagged behind its PKGBUILD repository. One build step builds both; gamescope is installed in the build container first, because lib32-gamescope depends on exactly that version. When CachyOS's repositories carry the same version or newer, delete both package directories and their CI wiring and add both names to `scripts/retired-packages.sh`.
 
 ## ROCm and PyTorch wheels
 
@@ -155,6 +157,7 @@ A complete fixed release contains at least:
 - `bc250-vcn-fw` + its PKGBUILD, `.SRCINFO` and `bc250-vcn-fw-info.env`;
 - `bc250-pytorch` + its PKGBUILD, `.SRCINFO` and `bc250-pytorch-info.env`, once a wheel build is selected;
 - `q36-git` + its PKGBUILD, `.SRCINFO` and `q36-git-info.env`, once it has published;
+- while it is hosted: `gamescope` and `lib32-gamescope` + their PKGBUILDs and `.SRCINFO`s, and `gamescope-info.env`;
 - `linux-cachyos-bc250-meta` + its PKGBUILD, `.SRCINFO` and `linux-cachyos-bc250-meta-info.env`;
 - `protonge-latest-bc250` + its PKGBUILD, `.SRCINFO` and `protonge-latest-bc250-info.env`;
 - `proton-cachyos-native-bc250` + its PKGBUILD, `.SRCINFO` and `proton-cachyos-native-bc250-info.env`;

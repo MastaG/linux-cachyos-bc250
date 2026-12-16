@@ -31,6 +31,7 @@ Packages: <https://github.com/MastaG/linux-cachyos-bc250/releases/tag/repo>
 | `bc250-vcn-fw` | Parked: the firmware file for the BC-250 VCN video-block experiment. No shipped kernel uses it (see [Hardware video (VCN)](#hardware-video-vcn-parked)) |
 | `bc250-pytorch` | Optional: PyTorch with ROCm built for the BC-250 GPU, in its own Python under `/opt` (see [docs/ROCM.md](docs/ROCM.md#pytorch-bc250-pytorch)). New: tested on one board so far |
 | `q36-git` | Optional: [QuarkStar (q36)](https://github.com/Ninnix/q36), Vulkan LLM inference written for the BC-250, built from its `main` branch. Not part of the meta package: `sudo pacman -S q36-git`. |
+| `gamescope`, `lib32-gamescope` | Temporary: CachyOS's own gamescope 3.17.1 packages (their PKGBUILDs, unchanged), built here until CachyOS's repositories ship 3.17.1 or newer. Arrives with `sudo pacman -Syu`; removed again once CachyOS has it |
 | `linux-cachyos-bc250-meta` | Installs the recommended set in one go |
 
 Emulator packages for the BC-250 are maintained in a separate repository, with its own pacman repository: [bc250-emulators](https://github.com/MastaG/bc250-emulators).

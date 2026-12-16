@@ -45,6 +45,7 @@ case "$COMPONENT" in
     bc250-vcn-fw) ;;
     bc250-pytorch) ;;
     q36-git) ;;
+    gamescope) ;;
     linux-cachyos-bc250-meta) ;;
     protonge-latest-bc250) ;;
     proton-cachyos-native-bc250) ;;
@@ -211,6 +212,22 @@ case "$COMPONENT" in
         {
             hash_files "$pkg_dir"/*
             hash_files "$ROOT_DIR/scripts/build-bc250-vcn-fw-package.sh" \
+                "$ROOT_DIR/scripts/repo-package-helpers.sh"
+        } | sha256sum | awk '{print $1}'
+        ;;
+
+    gamescope)
+        # CachyOS's gamescope and lib32-gamescope PKGBUILDs (temporary copies,
+        # see packages/gamescope/UPSTREAM) and the script that builds both.
+        for pkg_dir in "$ROOT_DIR/packages/gamescope" "$ROOT_DIR/packages/lib32-gamescope"; do
+            [[ -d "$pkg_dir" ]] || {
+                printf 'ERROR: missing package directory: %s\n' "$pkg_dir" >&2
+                exit 1
+            }
+        done
+        {
+            hash_files "$ROOT_DIR/packages/gamescope"/* "$ROOT_DIR/packages/lib32-gamescope"/*
+            hash_files "$ROOT_DIR/scripts/build-gamescope-package.sh" \
                 "$ROOT_DIR/scripts/repo-package-helpers.sh"
         } | sha256sum | awk '{print $1}'
         ;;
