@@ -1389,7 +1389,7 @@ amdgpu.cs_activity_cache_ms=50 amdgpu.cs_metrics_cache_ms=50
 The workflow resolves a single exact commit from `CachyOS/CachyOS-PKGBUILDS` and downloads the current stable Mesa packaging from that revision.  
 The upstream Mesa version and epoch remain unchanged; the GitHub Actions run number is appended to `pkgrel`.
 
-All eight BC-250 Mesa patches are applied at build time, in order:
+All nine BC-250 Mesa patches are applied at build time, in order:
 
 ```text
 patches/mesa/0001-gfx1013-compute-queue-fix.patch
@@ -1400,6 +1400,7 @@ patches/mesa/0005-bc250-fsr4-imageprep-texture.patch
 patches/mesa/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa/0007-bc250-fsr4-production-defaults.patch
 patches/mesa/0008-bc250-kyty-dcc-import.patch
+patches/mesa/0009-bc250-kyty-dcc-layouts.patch
 ```
 
 The stable set is based on Mesa 26.3.0 (CachyOS since 2026-11-11). 26.3 branched from Mesa main in mid-October, so its `0002` is the Mesa main port, with the code that three later main changes touch (the command-buffer upload buffer, the PS input setup and the indirect Mesh draw packets) taken from the 26.2 port. The patch header lists them.
@@ -1497,10 +1498,23 @@ With the switch on:
 
 Checked here: applies on top of `0001`-`0007` against Mesa 26.3.2; the driver builds; a test on Mesa's amdgpu drm-shim (no GPU, test-only GFX1013 device entry) passes 19 checks: unset, nothing is listed and the first `UNDEFINED` barrier clears the DCC as stock RADV does; set, the modifier is listed read-only with `DISJOINT`, a two-allocation import is sized, bound, viewed and destroyed, bad offsets and short memory are refused, and the barrier leaves the DCC alone; addrlib on a 16-pipe GFX10.1 model gives 3840x2160 2_10_10_10 pixels of `0x1fe0000` bytes (GT7's buffer spacing) and DCC of `0x28000` bytes at a 4 KiB-aligned offset (inside GT7's `0x30000` spacing). On a BC-250 (16 pipes, `GB_ADDR_CONFIG 0x00100044`), with this driver loaded for Kyty only: the same test passes on the GPU, and in KytyPS5-Native GT7's DCC display buffers read through the import match Kyty's plain copy bit for bit (8 of 8 comparisons, 2 runs; the same memory read without DCC differs in ~60,000 pixels), so the texture unit decodes these 64-byte blocks on GFX1013. Showing frames from the import instead of the copy cuts Kyty's presentation work by about 0.65 ms of GPU time per frame (2 runs each). The `mesa-git` copy is rebased onto Mesa main `c3f9abcb910`: it applies with no offset or fuzz after the mesa-git `0001`-`0007`, the driver builds, and the drm-shim test gives the same results. Not checked: lib32 builds; titles other than GT7 (Ghost of Yotei's buffers have not been tried).
 
+### KytyPS5: every DCC layout, CB decompress for the unreadable ones (`0009`)
+
+**Off unless `RADV_BC250_KYTY_DCC_IMPORT=1`**, as `0008`; unset, nothing changes.
+
+Purpose: PS5 titles do not all draw their display buffers with GT7's layout. Hollow Knight: Silksong uses `DCC_CONTROL 0x48`: 256B max compressed blocks, neither independent-64B nor independent-128B. The colour block writes that layout, but the texture unit of GFX1013 does not decode it (on the PS5 only the display engine reads these buffers): every texture read of them, Kyty's copy pass and a `0008`-style import alike, showed per-pixel colour noise.
+
+With the switch on:
+
+- `ac_bc250_kyty_dcc_modifier(info, layout)` builds every GFX10 layout a title can use (independent 64B, independent 128B, max compressed 64/128/256B, constant encode): 24 modifiers, listed for 32bpp colour formats. `0008`'s modifier `0x020000000091bb02` is one of them, unchanged; Silksong's is `0x020000000088bb02`.
+- An image imported with any of them except the layout measured to read right (independent 64B, 64B max: GT7, Ghost of Yotei) gets the colour block's own `DCC_DECOMPRESS` pass (`radv_decompress_dcc`) on each acquire from the foreign owner on the graphics queue, in place, before it is read: blocks written back uncompressed, keys set to uncompressed. Modifier images have no predication slot, so the pass always runs.
+
+Checked here: applies on top of `0001`-`0008` against Mesa 26.3.2 and Mesa main; both build. On a BC-250 with KytyPS5-Native (`KYTY_PRESENT_DCC_IMPORT=3`): Silksong's title menu clean, its metadata all "uncompressed" after the pass; GT7 and Ghost of Yotei imported with the 64B modifier, no pass, unchanged. Not measured: the pass's GPU cost; Silksong past its menu.
+
 ## Patched stable CachyOS lib32-mesa
 
 `lib32-mesa` comes directly from the current CachyOS `mesa/lib32-mesa/PKGBUILD` at the same pinned packaging commit.  
-It receives the same eight-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
+It receives the same nine-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
 
 The clean Arch build container explicitly enables `[multilib]` before dependency resolution.
 
@@ -1517,7 +1531,7 @@ mesa-git
 lib32-mesa-git
 ```
 
-The Git variant carries a separately rebased copy of `0001`-`0008`:
+The Git variant carries a separately rebased copy of `0001`-`0009`:
 
 ```text
 patches/mesa-git/0001-gfx1013-compute-queue-fix.patch
@@ -1528,6 +1542,7 @@ patches/mesa-git/0005-bc250-fsr4-imageprep-texture.patch
 patches/mesa-git/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa-git/0007-bc250-fsr4-production-defaults.patch
 patches/mesa-git/0008-bc250-kyty-dcc-import.patch
+patches/mesa-git/0009-bc250-kyty-dcc-layouts.patch
 ```
 
 The same runtime gating as stable Mesa applies: `0001` and the FSR4 patches `0003`-`0007` are on by default, and DirectMesh is on by default with a BC-250 (`RADV_DIRECTMESH=0` turns it off).

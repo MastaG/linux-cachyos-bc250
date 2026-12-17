@@ -1,0 +1,260 @@
+From b8827cbae9b1c8d14a5686774b91fd518414500a Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Thu, 17 Dec 2026 13:55:05 +0200
+Subject: [PATCH] radv,ac: BC-250 Kyty import of every PS5 DCC layout, CB
+ decompress for unreadable ones
+
+Symptom: Hollow Knight: Silksong (KytyPS5-Native) showed per-pixel colour
+noise (red/blue/green speckle, streaks) on screen through every path that
+reads its display buffers with the texture unit: the copy pass, and imports
+with the 64B and with a 256B DCC modifier.
+
+Cause: the title draws its display buffers with DCC_CONTROL 0x48: max
+uncompressed and max compressed blocks of 256 bytes, neither
+INDEPENDENT_64B_BLOCKS nor INDEPENDENT_128B_BLOCKS. The colour block writes
+that layout, but the texture unit on GFX1013 does not decode it (Mesa's
+is_dcc_supported_by_L2 allows only one independent-block mode on GFX10; on
+the PS5 the display engine shows these buffers, never the texture unit).
+Evidence: a metadata read during a run held only compressed-block codes (no
+fast-clear codes); a test that made the title draw with independent 64B
+blocks (0x208) gave a clean picture with DCC on.
+
+Change:
+- ac_bc250_kyty_dcc_modifier(info, layout) builds every GFX10 layout a
+  title can use (independent 64B, independent 128B, max compressed
+  64/128/256B, constant encode): AC_BC250_KYTY_DCC_LAYOUTS = 24 modifiers,
+  listed for 32bpp colour formats with RADV_BC250_KYTY_DCC_IMPORT=1;
+  ac_modifier_is_bc250_kyty_dcc accepts any of them. The earlier 64B form
+  (GT7, Ghost of Yotei, 0x80208) is layout 13, unchanged.
+- ac_bc250_kyty_dcc_texture_readable(): the layout measured to read right
+  (independent 64B, 64B max). An image imported with any other Kyty
+  modifier is flagged bc250_kyty_dcc_cb_decompress; on an acquire from the
+  foreign owner on the gfx queue, radv_handle_color_image_transition runs
+  radv_decompress_dcc on it (the CB's DCC_DECOMPRESS pass: blocks written
+  back uncompressed, keys set to uncompressed) before the reads. Modifier
+  images have no predication slot, so the pass always runs.
+
+Measured on the BC-250 (Kyty dcc-256b build, KYTY_PRESENT_DCC_IMPORT=3):
+Silksong title menu clean (user check, screenshots), metadata after the
+pass all 0xFF; GT7 and Ghost of Yotei imported with the 64B modifier, no
+pass, screenshots normal; all runs ended clean (no gfx stall, ring timeout,
+page fault).
+
+Not covered: Silksong gameplay; the pass's GPU cost per flip; the pass
+writes the title's buffer in place, so a title drawing into a buffer
+before the presenter's pass has run would race (Kyty hands a buffer back
+only after the next flip is presented; not measured); layouts other than
+0x80208 and 0x48 were not seen on a title.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/amd/common/ac_surface.c           | 29 +++++++++++++++++----------
+ src/amd/common/ac_surface.h           | 12 ++++++++++-
+ src/amd/vulkan/radv_cmd_buffer.c      | 10 ++++++++-
+ src/amd/vulkan/radv_formats.c         | 11 +++++-----
+ src/amd/vulkan/radv_image.c           |  2 ++
+ src/amd/vulkan/radv_image.h           | 13 +++++++++++-
+ src/amd/vulkan/radv_physical_device.h |  2 +-
+ 7 files changed, 59 insertions(+), 20 deletions(-)
+
+diff --git a/src/amd/common/ac_surface.c b/src/amd/common/ac_surface.c
+index d7a9141c..6810722b 100644
+--- a/src/amd/common/ac_surface.c
++++ b/src/amd/common/ac_surface.c
+@@ -159,20 +159,22 @@ bool ac_modifier_has_dcc(uint64_t modifier)
+    return IS_AMD_FMT_MOD(modifier) && AMD_FMT_MOD_GET(DCC, modifier);
+ }
+ 
+-/* BC-250 (GFX1013): the DCC layout PS5 titles draw their display buffers with (DCC_CONTROL
+- * 0x80208: MAX_COMPRESSED 64B, INDEPENDENT_64B, pipe-aligned) as a GFX10 modifier: 64K_R_X, DCC,
+- * constant encode, PIPE_XOR_BITS from the chip. Only RADV offers it, and only with
+- * RADV_BC250_KYTY_DCC_IMPORT=1, for read-only imports by KytyPS5. */
+-uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info)
++/* BC-250 (GFX1013): the DCC layouts PS5 titles draw their display buffers with, as GFX10
++ * modifiers: 64K_R_X, DCC, pipe-aligned, PIPE_XOR_BITS from the chip, and the title's
++ * DCC_CONTROL block settings (see AC_BC250_KYTY_DCC_LAYOUTS). Seen: 0x80208 (GT7, Ghost of
++ * Yotei: MAX_COMPRESSED 64B, INDEPENDENT_64B, constant encode) and 0x48 (Hollow Knight:
++ * Silksong: MAX_COMPRESSED 256B, blocks not independent). Only RADV offers them, and only with
++ * RADV_BC250_KYTY_DCC_IMPORT=1, for imports by KytyPS5. */
++uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info, unsigned layout)
+ {
+    const unsigned pipes = G_0098F8_NUM_PIPES(info->gb_addr_config);
+ 
+    return AMD_FMT_MOD | AMD_FMT_MOD_SET(TILE_VERSION, AMD_FMT_MOD_TILE_VER_GFX10) |
+           AMD_FMT_MOD_SET(TILE, AMD_FMT_MOD_TILE_GFX9_64K_R_X) | AMD_FMT_MOD_SET(DCC, 1) |
+-          AMD_FMT_MOD_SET(DCC_CONSTANT_ENCODE, 1) | AMD_FMT_MOD_SET(DCC_PIPE_ALIGN, 1) |
+-          AMD_FMT_MOD_SET(DCC_INDEPENDENT_64B, 1) |
+-          AMD_FMT_MOD_SET(DCC_MAX_COMPRESSED_BLOCK, AMD_FMT_MOD_DCC_BLOCK_64B) |
+-          AMD_FMT_MOD_SET(PIPE_XOR_BITS, MIN2(pipes, 8));
++          AMD_FMT_MOD_SET(DCC_PIPE_ALIGN, 1) | AMD_FMT_MOD_SET(DCC_INDEPENDENT_64B, layout & 1) |
++          AMD_FMT_MOD_SET(DCC_INDEPENDENT_128B, (layout >> 1) & 1) |
++          AMD_FMT_MOD_SET(DCC_MAX_COMPRESSED_BLOCK, (layout >> 2) % 3) |
++          AMD_FMT_MOD_SET(DCC_CONSTANT_ENCODE, layout / 12) | AMD_FMT_MOD_SET(PIPE_XOR_BITS, MIN2(pipes, 8));
+ }
+ 
+ bool ac_modifier_is_bc250_kyty_dcc(uint64_t modifier)
+@@ -181,8 +183,13 @@ bool ac_modifier_is_bc250_kyty_dcc(uint64_t modifier)
+           AMD_FMT_MOD_GET(TILE_VERSION, modifier) == AMD_FMT_MOD_TILE_VER_GFX10 &&
+           AMD_FMT_MOD_GET(TILE, modifier) == AMD_FMT_MOD_TILE_GFX9_64K_R_X &&
+           AMD_FMT_MOD_GET(DCC, modifier) && !AMD_FMT_MOD_GET(DCC_RETILE, modifier) &&
+-          AMD_FMT_MOD_GET(DCC_PIPE_ALIGN, modifier) && AMD_FMT_MOD_GET(DCC_INDEPENDENT_64B, modifier) &&
+-          !AMD_FMT_MOD_GET(DCC_INDEPENDENT_128B, modifier) &&
++          AMD_FMT_MOD_GET(DCC_PIPE_ALIGN, modifier) &&
++          AMD_FMT_MOD_GET(DCC_MAX_COMPRESSED_BLOCK, modifier) <= AMD_FMT_MOD_DCC_BLOCK_256B;
++}
++
++bool ac_bc250_kyty_dcc_texture_readable(uint64_t modifier)
++{
++   return AMD_FMT_MOD_GET(DCC_INDEPENDENT_64B, modifier) && !AMD_FMT_MOD_GET(DCC_INDEPENDENT_128B, modifier) &&
+           AMD_FMT_MOD_GET(DCC_MAX_COMPRESSED_BLOCK, modifier) == AMD_FMT_MOD_DCC_BLOCK_64B;
+ }
+ 
+diff --git a/src/amd/common/ac_surface.h b/src/amd/common/ac_surface.h
+index d0f47c3f..91a1518a 100644
+--- a/src/amd/common/ac_surface.h
++++ b/src/amd/common/ac_surface.h
+@@ -515,8 +515,18 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
+                                 unsigned *mod_count,
+                                 uint64_t *mods);
+ bool ac_modifier_has_dcc(uint64_t modifier);
+-uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info);
++/* The BC-250 Kyty DCC import modifiers: every GFX10 DCC layout a PS5 title can draw a display buffer with
++ * (DCC_CONTROL INDEPENDENT_64B_BLOCKS, INDEPENDENT_128B_BLOCKS, MAX_COMPRESSED_BLOCK_SIZE 64/128/256B,
++ * ENABLE_CONSTANT_ENCODE_REG_WRITE; MAX_UNCOMPRESSED_BLOCK_SIZE 256B). `layout` < AC_BC250_KYTY_DCC_LAYOUTS:
++ * bit 0 independent 64B, bit 1 independent 128B, (layout >> 2) % 3 the max compressed block, layout / 12 constant
++ * encode. */
++#define AC_BC250_KYTY_DCC_LAYOUTS 24
++uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info, unsigned layout);
+ bool ac_modifier_is_bc250_kyty_dcc(uint64_t modifier);
++/* The layout the texture unit was measured to read right on the BC-250 (independent 64B blocks, 64B max compressed:
++ * Gran Turismo 7, Ghost of Yotei). Others (Hollow Knight: Silksong's 256B blocks, not independent: colour noise) get
++ * the CB's decompress before they are read. */
++bool ac_bc250_kyty_dcc_texture_readable(uint64_t modifier);
+ bool ac_modifier_has_dcc_retile(uint64_t modifier);
+ bool ac_modifier_supports_dcc_image_stores(enum amd_gfx_level gfx_level, uint64_t modifier);
+ bool ac_modifier_supports_video(const struct radeon_info *info, uint64_t modifier);
+diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
+index 55161e65..f9888488 100644
+--- a/src/amd/vulkan/radv_cmd_buffer.c
++++ b/src/amd/vulkan/radv_cmd_buffer.c
+@@ -17336,8 +17336,16 @@ radv_handle_color_image_transition(struct radv_cmd_buffer *cmd_buffer, struct ra
+ 
+    /* BC-250 Kyty DCC import: the DCC metadata is the PS5 title's, live. The image is read-only, so
+     * it stays compressed in every layout; an UNDEFINED transition must not write clear codes. */
+-   if (image->bc250_kyty_dcc)
++   if (image->bc250_kyty_dcc) {
++      /* A layout the texture unit is not known to read: on an acquire from the title (foreign owner) on the gfx queue, the CB decompresses the buffer
++       * (DCC_DECOMPRESS: the blocks written back uncompressed, their keys set to uncompressed), so the texture unit
++       * reads plain blocks. Modifier images have no predication slot (dcc_pred_offset 0): the pass always runs. */
++      if (image->bc250_kyty_dcc_cb_decompress && cmd_buffer->qf == RADV_QUEUE_GENERAL &&
++          (src_queue_mask & BITFIELD_BIT(RADV_QUEUE_FOREIGN)) && !(dst_queue_mask & BITFIELD_BIT(RADV_QUEUE_FOREIGN)) &&
++          src_layout != VK_IMAGE_LAYOUT_UNDEFINED && src_layout != VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT)
++         radv_decompress_dcc(cmd_buffer, image, range);
+       return;
++   }
+ 
+    if (src_layout == VK_IMAGE_LAYOUT_UNDEFINED || src_layout == VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT) {
+       radv_init_color_image_metadata(cmd_buffer, image, src_layout, dst_layout, src_queue_mask, dst_queue_mask, range);
+diff --git a/src/amd/vulkan/radv_formats.c b/src/amd/vulkan/radv_formats.c
+index f012da4e..bf84d194 100644
+--- a/src/amd/vulkan/radv_formats.c
++++ b/src/amd/vulkan/radv_formats.c
+@@ -701,8 +701,8 @@ radv_get_modifier_flags(struct radv_physical_device *pdev, VkFormat format, uint
+    return features;
+ }
+ 
+-/* RADV_BC250_KYTY_DCC_IMPORT: append the PS5 display-buffer DCC modifier for 32bpp colour
+- * formats. `mods` has room for one more entry. */
++/* RADV_BC250_KYTY_DCC_IMPORT: append the PS5 display-buffer DCC modifiers (every layout, see
++ * ac_bc250_kyty_dcc_modifier) for 32bpp colour formats. `mods` has room for AC_BC250_KYTY_DCC_LAYOUTS more. */
+ static void
+ radv_bc250_kyty_append_modifier(const struct radv_physical_device *pdev, VkFormat format, uint64_t *mods,
+                                 unsigned *mod_count)
+@@ -712,7 +712,8 @@ radv_bc250_kyty_append_modifier(const struct radv_physical_device *pdev, VkForma
+        vk_format_is_depth_or_stencil(format))
+       return;
+ 
+-   mods[(*mod_count)++] = ac_bc250_kyty_dcc_modifier(&pdev->info);
++   for (unsigned layout = 0; layout < AC_BC250_KYTY_DCC_LAYOUTS; layout++)
++      mods[(*mod_count)++] = ac_bc250_kyty_dcc_modifier(&pdev->info, layout);
+ }
+ 
+ static void
+@@ -735,7 +736,7 @@ radv_list_drm_format_modifiers(struct radv_physical_device *pdev, VkFormat forma
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               NULL);
+ 
+-   uint64_t *mods = malloc((mod_count + 1) * sizeof(uint64_t));
++   uint64_t *mods = malloc((mod_count + AC_BC250_KYTY_DCC_LAYOUTS) * sizeof(uint64_t));
+    if (!mods) {
+       /* We can't return an error here ... */
+       mod_list->drmFormatModifierCount = 0;
+@@ -793,7 +794,7 @@ radv_list_drm_format_modifiers_2(struct radv_physical_device *pdev, VkFormat for
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               NULL);
+ 
+-   uint64_t *mods = malloc((mod_count + 1) * sizeof(uint64_t));
++   uint64_t *mods = malloc((mod_count + AC_BC250_KYTY_DCC_LAYOUTS) * sizeof(uint64_t));
+    if (!mods) {
+       /* We can't return an error here ... */
+       mod_list->drmFormatModifierCount = 0;
+diff --git a/src/amd/vulkan/radv_image.c b/src/amd/vulkan/radv_image.c
+index c4895cab..636a4edf 100644
+--- a/src/amd/vulkan/radv_image.c
++++ b/src/amd/vulkan/radv_image.c
+@@ -1457,6 +1457,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+    }
+ 
+    image->bc250_kyty_dcc = radv_bc250_is_kyty_dcc_modifier(pdev, modifier);
++   image->bc250_kyty_dcc_cb_decompress =
++      image->bc250_kyty_dcc && !ac_bc250_kyty_dcc_texture_readable(modifier);
+    image->bc250_kyty_virtual = image->bc250_kyty_dcc && explicit_mod &&
+                                (image->vk.create_flags & VK_IMAGE_CREATE_2_DISJOINT_BIT_KHR);
+ 
+diff --git a/src/amd/vulkan/radv_image.h b/src/amd/vulkan/radv_image.h
+index b58359da..058ac51c 100644
+--- a/src/amd/vulkan/radv_image.h
++++ b/src/amd/vulkan/radv_image.h
+@@ -79,6 +79,11 @@ struct radv_image {
+     * (pixels) is bound at its offset 0 and memory plane 1 (DCC) at surface.meta_offset, each from
+     * its own VkDeviceMemory at bc250_kyty_plane_offset[] (the pPlaneLayouts offsets). */
+    bool bc250_kyty_dcc;
++   /* A layout the texture unit is not known to read (ac_bc250_kyty_dcc_texture_readable; Hollow Knight: Silksong's
++    * 256B blocks, not independent, DCC_CONTROL 0x48: the copy pass and the import both showed colour noise), the CB
++    * reads its own: each acquire from the title runs the CB's DCC_DECOMPRESS pass over the buffer, in place, before
++    * the reads. */
++   bool bc250_kyty_dcc_cb_decompress;
+    bool bc250_kyty_virtual;
+    uint64_t bc250_kyty_plane_offset[2];
+    struct radv_image_plane planes[0];
+@@ -172,7 +177,13 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
+ static inline bool
+ radv_bc250_is_kyty_dcc_modifier(const struct radv_physical_device *pdev, uint64_t modifier)
+ {
+-   return pdev->bc250_kyty_dcc_import && modifier == ac_bc250_kyty_dcc_modifier(&pdev->info);
++   if (!pdev->bc250_kyty_dcc_import || !ac_modifier_is_bc250_kyty_dcc(modifier))
++      return false;
++   for (unsigned layout = 0; layout < AC_BC250_KYTY_DCC_LAYOUTS; layout++) {
++      if (modifier == ac_bc250_kyty_dcc_modifier(&pdev->info, layout))
++         return true;
++   }
++   return false;
+ }
+ 
+ /* Bytes of memory plane `plane` (0: pixels, 1: DCC) of a bc250_kyty_virtual image, page-aligned. */
+diff --git a/src/amd/vulkan/radv_physical_device.h b/src/amd/vulkan/radv_physical_device.h
+index f532010e..9aa86271 100644
+--- a/src/amd/vulkan/radv_physical_device.h
++++ b/src/amd/vulkan/radv_physical_device.h
+@@ -119,7 +119,7 @@ struct radv_physical_device {
+    /* DirectMesh for GFX1013 and Navi10/12/14; name retained for the shared ABI. */
+    bool bc250_native_mesh;
+    /* RADV_BC250_KYTY_DCC_IMPORT=1 (read once, GFX1013 only): offer the PS5 display-buffer DCC
+-    * modifier with DISJOINT memory planes (see ac_bc250_kyty_dcc_modifier). */
++    * modifiers (64B and 256B blocks) with DISJOINT memory planes (see ac_bc250_kyty_dcc_modifier). */
+    bool bc250_kyty_dcc_import;
+    bool bc250_native_task; /* Experimental native TASK capability; submission separately gated. */
+    bool bc250_hybrid_task;
+-- 
+2.53.0
+
