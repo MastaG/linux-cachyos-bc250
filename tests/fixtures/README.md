@@ -5,10 +5,10 @@
 Its SHA256 is `b385ac8499da5978a744a217b16773a1a05f9f5710d698aa01b0139f60cf5405`.
 
 `cachyos-native-upscalers.py` is the complete unmodified `upscalers.py` of
-CachyOS's protonfixes submodule at `8dadc914d8f1` (umu-protonfixes by
-loathingKernel, commit 65433bb, 2026-10-17), the file `proton-cachyos-native`
-and the Steam Linux Runtime package build. Its SHA256 is
-`c73c4827035f3db58088f66fb17b89f7b775616da8fb643d3b06474daa7ca911`.
+CachyOS's protonfixes submodule at `f346a31a540d` (umu-protonfixes by
+loathingKernel, 2026-12-16; tags `cachyos-11.0-20261204-native` and `-slr`), the
+file `proton-cachyos-native` and the Steam Linux Runtime package build. Its SHA256 is
+`adb7a2211fae832d84899b77fbb66dfa1c3073fb7509ab6f4b0095e03bb08140`.
 CachyOS no longer carries its own `patches/protonfixes` upscaler set, so this
 is the file the repository's pinned-manifest patch applies to. Replace it, and
 its hash in `tests/test_fsr4_runtime.py`, when the submodule moves and the patch

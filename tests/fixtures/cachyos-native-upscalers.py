@@ -11,7 +11,6 @@ from functools import lru_cache
 from urllib.error import HTTPError, URLError
 import zipfile
 from pathlib import Path
-from typing import Union
 from urllib.parse import unquote, urlparse
 
 from .logger import log
@@ -19,7 +18,7 @@ from .config import config
 
 
 __manifest_url = 'https://loathingkernel.github.io/proton-upscalers/manifest.json'
-__manifest_json: Union[dict, None] = None
+__manifest_json: dict | None = None
 
 
 def __get_manifest() -> dict:
@@ -53,7 +52,7 @@ def __get_manifest() -> dict:
     return __manifest_json  # pyright: ignore [reportReturnType]
 
 
-@lru_cache(16)
+@lru_cache(maxsize=16)
 def __get_dll_manifest(upscaler: str, version: str = 'default') -> dict:
     dlls = __get_manifest()[upscaler]
     dlls = tuple(filter(lambda dll: not dll['is_dev_file'], dlls))
@@ -65,6 +64,25 @@ def __get_dll_manifest(upscaler: str, version: str = 'default') -> dict:
         f'Version "{version}" for "{upscaler.upper()}" not found, using {dlls[-1]["version"]}'
     )
     return dlls[-1]
+
+
+@lru_cache(maxsize=32)
+def __get_dll_manifest_from_path(upscaler: str, path: Path) -> dict[str, str | int | bool]:
+    file_size = path.stat().st_size
+    with path.open("rb") as path_fd:
+        file_md5_hash = hashlib.md5(path_fd.read()).hexdigest().upper()
+    entry = {
+        "version": "unknown",
+        "download_url": str(path),
+        "file_description": upscaler,
+        "file_size": file_size,
+        "zip_file_size": file_size,
+        "is_dev_file": False,
+        "is_bundle": False,
+        "md5_hash": file_md5_hash,
+        "zip_md5_hash": file_md5_hash,
+    }
+    return entry
 
 
 @lru_cache(maxsize=32)
@@ -90,6 +108,22 @@ __nvsl_section = 'nvsl_files'
 __version_file = 'upscaler_files'
 
 
+def __get_entry(filepath: str, group: str, version: str) -> dict[str, dict]:
+    path = Path(version)
+    __sys32 = 'drive_c/windows/system32'
+    if path.is_absolute() and path.is_file():
+        return {f'{__sys32}/{filepath}': __get_dll_manifest_from_path(group, path)}
+    else:
+        return {f'{__sys32}/{filepath}': __get_dll_manifest(group, version)}
+
+
+def __get_entries(entries: tuple) -> dict:
+    items: dict = {}
+    for entry in entries:
+        items.update(__get_entry(*entry))
+    return items
+
+
 def __get_opti_files(version: str = 'default') -> tuple[str, dict]:
     return 'drive_c/windows/system32/umu/', __get_dll_manifest('optiscaler', version)
 
@@ -99,63 +133,66 @@ def __get_nvsl_files(version: str = 'default') -> tuple[str, dict]:
 
 
 def __get_dlss_dlls(version: str = 'default') -> dict[str, dict]:
-    return {
-        'drive_c/windows/system32/umu/nvngx_dlss.dll': __get_dll_manifest('dlss', version),
-        'drive_c/windows/system32/umu/nvngx_dlssd.dll': __get_dll_manifest(
-            'dlss_d', version
-        ),
-        'drive_c/windows/system32/umu/nvngx_dlssg.dll': __get_dll_manifest(
-            'dlss_g', version
-        ),
-    }
+    versions = version.split(':')
+    if len(versions) != 3:
+        versions = [version] * 3
+
+    entries: tuple = (
+        ('umu/nvngx_dlss.dll',  'dlss',   versions[0]),
+        ('umu/nvngx_dlssd.dll', 'dlss_d', versions[1]),
+        ('umu/nvngx_dlssg.dll', 'dlss_g', versions[2]),
+    )
+    return __get_entries(entries)
 
 
 def __get_xess_dlls(version: str = 'default') -> dict[str, dict]:
-    return {
-        'drive_c/windows/system32/umu/libxess.dll': __get_dll_manifest('xess', version),
-        'drive_c/windows/system32/umu/libxess_dx11.dll': __get_dll_manifest(
-            'xess_dx11', version
-        ),
-        'drive_c/windows/system32/umu/libxell.dll': __get_dll_manifest('xell', version),
-        'drive_c/windows/system32/umu/libxess_fg.dll': __get_dll_manifest(
-            'xess_fg', version
-        ),
-    }
+    versions = version.split(':')
+    if len(versions) != 4:
+        versions = [version] * 4
+
+    entries: tuple = (
+        ('umu/libxess.dll',      'xess',      versions[0]),
+        ('umu/libxess_dx11.dll', 'xess_dx11', versions[1]),
+        ('umu/libxell.dll',      'xell',      versions[2]),
+        ('umu/libxess_fg.dll',   'xess_fg',   versions[3]),
+    )
+    return __get_entries(entries)
 
 
 def __get_ffx3_dlls(version: str = 'default') -> dict[str, dict]:
-    return {
-        'drive_c/windows/system32/umu/amd_fidelityfx_vk.dll': __get_dll_manifest(
-            'fsr_31_vk', version
-        ),
-        'drive_c/windows/system32/umu/amd_fidelityfx_dx12.dll': __get_dll_manifest(
-            'fsr_31_dx12', version
-        ),
-    }
+    versions = version.split(':')
+    if len(versions) != 2:
+        versions = [version] * 2
+
+    entries: tuple = (
+        ('umu/amd_fidelityfx_vk.dll',   'fsr_31_vk',   versions[0]),
+        ('umu/amd_fidelityfx_dx12.dll', 'fsr_31_dx12', versions[1]),
+    )
+    return __get_entries(entries)
 
 
 def __get_ffx4_dlls(version: str = 'default') -> dict[str, dict]:
-    return {
-        'drive_c/windows/system32/umu/amd_fidelityfx_framegeneration_dx12.dll': __get_dll_manifest(
-            'fsr_40_fg_dx12', version
-        ),
-        'drive_c/windows/system32/umu/amd_fidelityfx_loader_dx12.dll': __get_dll_manifest(
-            'fsr_40_ldr_dx12', version
-        ),
-        'drive_c/windows/system32/umu/amd_fidelityfx_upscaler_dx12.dll': __get_dll_manifest(
-            'fsr_40_up_dx12', version
-        ),
-    }
+    versions = version.split(':')
+    if len(versions) != 3:
+        versions = [version] * 3
+
+    entries: tuple = (
+        ('umu/amd_fidelityfx_framegeneration_dx12.dll', 'fsr_40_fg_dx12',  versions[0]),
+        ('umu/amd_fidelityfx_loader_dx12.dll',          'fsr_40_ldr_dx12', versions[1]),
+        ('umu/amd_fidelityfx_upscaler_dx12.dll',        'fsr_40_up_dx12',  versions[2]),
+    )
+    return __get_entries(entries)
+
 
 def __get_fsr4_dlls(version: str = 'default') -> dict[str, dict]:
-    return {
-        'drive_c/windows/system32/amdxcffx64.dll': __get_dll_manifest(
-            'fsr_40_drv', version
-        ),
-    }
+    versions = version.split(':')
+    entries: tuple = (
+        ('amdxcffx64.dll', 'fsr_40_drv', versions[0]),
+    )
+    return __get_entries(entries)
 
 
-def _get_items(name: str, version: str) -> tuple[dict[str, dict] | tuple[str, dict], str]:
+def __get_items(name: str, version: str) -> tuple[dict[str, dict] | tuple[str, dict], str]:
     components = {
         'dlss': (__get_dlss_dlls, __dlss_section),
         'xess': (__get_xess_dlls, __xess_section),
@@ -287,7 +324,7 @@ def check_upscaler(
     ignore_version: ignore version mismatch but still check if the dlls are present
     """
     try:
-        items, section = _get_items(name, version)
+        items, section = __get_items(name, version)
         if not isinstance(items, dict):
             raise RuntimeError(f'got return type {type(items).__name__}, expected dict')
     except Exception:
@@ -372,7 +409,7 @@ def check_component(
     ignore_version: ignore version mismatch but still check if the dlls are present
     """
     try:
-        component, section = _get_items(name, version)
+        component, section = __get_items(name, version)
         if not isinstance(component, tuple):
             raise RuntimeError(f'got return type {type(component).__name__}, expected tuple')
         target_path, remote_item = component
@@ -389,7 +426,7 @@ def check_component(
     )
 
 
-def __download_file(url: str, dst: Path, *, checksum: Union[str, None] = None) -> None:
+def __download_file(url: str, dst: Path, *, checksum: str | None = None) -> None:
     """Downloads a file and checks against a checksum.
 
     If the download fails or the checksums do not match, the file is removed and the exception is
@@ -432,6 +469,11 @@ def __cached_download(item: dict, cached_file: Path) -> None:
 
 
 def __download_extract_zip(item: dict, cache: Path, dst: Path) -> None:
+    url = item['download_url']
+    if (not url.lower().startswith(('http://', 'https://'))) and Path(url).is_absolute():
+        with Path(url).open('rb') as url_fd, dst.open('wb') as dst_fd:
+            dst_fd.write(url_fd.read())
+        return
     url_path = Path(unquote(urlparse(item['download_url']).path))
     cached_file = cache.joinpath(url_path.name)
     __cached_download(item, cached_file)
@@ -500,7 +542,7 @@ def download_upscaler(
     log.info(f'Failed to validate {name} files.')
 
     try:
-        items, section = _get_items(name, version)
+        items, section = __get_items(name, version)
         if not isinstance(items, dict):
             raise RuntimeError(f'got return type {type(items).__name__}, expected dict')
         if not __download_upscaler_files(
@@ -586,7 +628,7 @@ def download_component(
     log.info(f'Failed to validate {name} files.')
 
     try:
-        component, section = _get_items(name, version)
+        component, section = __get_items(name, version)
         if not isinstance(component, tuple):
             raise RuntimeError(f'got return type {type(component).__name__}, expected tuple')
         target_path, remote_item = component
@@ -625,13 +667,6 @@ def setup_optiscaler(
     download_component("optiscaler", compat_dir, prefix_dir, version)
     enabled = check_component("optiscaler", compat_dir, prefix_dir, version, ignore_version=True)
 
-    if enabled and env.get('PROTON_OPTISCALER_STREAMLINE', '0') != '0':
-        streamline_version = get_version(env, 'PROTON_OPTISCALER_STREAMLINE', 'default')
-        log.info(f'Setting up streamline version "{streamline_version}".')
-        download_component("streamline", compat_dir, prefix_dir, streamline_version)
-    else:
-        clean_tracked_files('streamline', compat_dir, prefix_dir)
-
     if enabled and (env_config := env.get('PROTON_OPTISCALER_CONFIG', '')):
         path, _ = __get_opti_files(version)
         ini = os.path.join(prefix_dir, path, 'OptiScaler.ini')
@@ -665,7 +700,7 @@ def clean_tracked_files(
     prefix_dir: str,
 ) -> bool:
     try:
-        _, section = _get_items(name, 'default')
+        _, section = __get_items(name, 'default')
     except Exception:
         return False
 
@@ -691,6 +726,15 @@ def get_version(env: dict, key: str, fallback: str) -> str:
     return env[key] if env.get(key, '0') not in {'0', '1'} else fallback
 
 
+def check_upscalers_disabled() -> bool:
+    """Determine if protonfixes upscalers have been explicitly disabled
+
+    Returns:
+        bool : True if upscaler installation is disabled from the environment
+    """
+    return 'PROTONFIXES_DISABLE_UPSCALERS' in os.environ and os.environ['PROTONFIXES_DISABLE_UPSCALERS'] != '0'
+
+
 def setup_upscalers(
     compat_config: set, env: dict, compat_dir: str, prefix_dir: str
 ) -> None:
@@ -698,13 +742,15 @@ def setup_upscalers(
 
     usage: setup_upscalers(g_session.compat_config, g_session.env, g_compatdata.base_dir, g_compatdata.prefix_dir)
     """
-    dlss_version = get_version(env, 'PROTON_DLSS_UPGRADE', 'default')
-    xess_version = get_version(env, 'PROTON_XESS_UPGRADE', 'default')
+    dlss_version: str = get_version(env, 'PROTON_DLSS_UPGRADE', 'default')
+    slne_version: str = get_version(env, 'PROTON_STREAMLINE_UPGRADE', 'default')
 
-    fsr4_version = get_version(env, 'PROTON_FSR4_UPGRADE', 'default')
+    xess_version: str = get_version(env, 'PROTON_XESS_UPGRADE', 'default')
 
-    ffx3_version = get_version(env, 'PROTON_FFX3_UPGRADE', '1.0.1.41314')
-    ffx4_version = get_version(env, 'PROTON_FFX4_UPGRADE', 'default')
+    fsr4_version: str = get_version(env, 'PROTON_FSR4_UPGRADE', 'default')
+
+    ffx3_version: str = get_version(env, 'PROTON_FFX3_UPGRADE', '1.0.1.41314')
+    ffx4_version: str = get_version(env, 'PROTON_FFX4_UPGRADE', 'default')
 
     optiscaler_version = get_version(env, 'PROTON_USE_OPTISCALER', 'default')
     # if optiscaler is enabled, control ffx4_version through fsr4_version unless explicitly set
@@ -727,6 +773,15 @@ def setup_upscalers(
             log.info(f'Automatic {name} upgrade enabled.')
             upscaler_replace.add(name)
 
+    if  {'dlss', 'streamline'}.issubset(compat_config) or 'optiscaler' in compat_config:
+        log.info(f'Setting up streamline version "{slne_version}".')
+        download_component('streamline', compat_dir, prefix_dir, slne_version)
+        if check_component('streamline', compat_dir, prefix_dir, slne_version, ignore_version=True):
+            log.info('Automatic streamline upgrade enabled.')
+            upscaler_replace.add('streamline')
+    else:
+        clean_tracked_files('streamline', compat_dir, prefix_dir)
+
     if 'optiscaler' in compat_config:
         if setup_optiscaler(env, compat_dir, prefix_dir, optiscaler_version):
             log.info('OptiScaler enabled.')
@@ -738,8 +793,20 @@ def setup_upscalers(
             env['WINE_OPTISCALER_NAME'] = env.get('PROTON_OPTISCALER_NAME', 'dxgi.dll')
             upscaler_replace.clear()
 
+    # let me explain...
     if 'fsr4' in upscaler_replace:
-        pass
+        # FSR4_UPGRADE is enabled by default on certain GPUs, under normal conditions we
+        # do not want to force-enable it. If the user sets the PROTON_ env variable themselves
+        # assume they know what they are doing and enable the extended GPU support for them.
+        if env.get('PROTON_FSR4_UPGRADE') not in {'0', None}:
+            env.setdefault('FSR4_UPGRADE', '1')
+        if 'mlfg' in compat_config:
+            env.setdefault('MLFG_UPGRADE', '1')
+    else:
+        # At the same time if PROTON_FSR4_UPGRADE is set to '0', disable the upgrade, unless
+        # the user has already set the FSR4_UPGRADE.
+        env.setdefault('FSR4_UPGRADE', '0')
+        env.setdefault('MLFG_UPGRADE', '0')
 
     if 'dlss' in upscaler_replace:
         env.setdefault(
@@ -765,4 +832,7 @@ def setup_upscalers(
         log.debug(f'WINE_UPSCALER_REPLACE: {env["WINE_UPSCALER_REPLACE"]}.')
 
 
-__all__ = ['setup_upscalers']
+__all__ = [
+    'check_upscalers_disabled',
+    'setup_upscalers',
+]

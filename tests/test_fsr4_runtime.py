@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMON = ROOT / "packages/bc250-fsr4-common"
 BASES = {
     "ge-proton": "b385ac8499da5978a744a217b16773a1a05f9f5710d698aa01b0139f60cf5405",
-    "proton-cachyos": "c73c4827035f3db58088f66fb17b89f7b775616da8fb643d3b06474daa7ca911",
+    "proton-cachyos": "adb7a2211fae832d84899b77fbb66dfa1c3073fb7509ab6f4b0095e03bb08140",
 }
 
 
