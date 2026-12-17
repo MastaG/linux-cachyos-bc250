@@ -84,8 +84,8 @@ PY
 # Apply the complete BC-250 Mesa series through CachyOS' native user-patch
 # mechanism. 0001 and the FSR4 patches 0003-0007 are on by default; 0002
 # (DirectMesh mesh/task shaders) only takes effect on GFX1013, on by
-# default with a BC-250 (RADV_DIRECTMESH=0 turns it off). 0008 (Kyty DCC
-# import) is off unless RADV_BC250_KYTY_DCC_IMPORT=1.
+# default with a BC-250 (RADV_DIRECTMESH=0 turns it off). 0008 and 0009
+# (Kyty DCC import) are off unless RADV_BC250_KYTY_DCC_IMPORT=1.
 patch_names=()
 for patch in "${MESA_GIT_PATCHES[@]}"; do
     name="$(basename "$patch")"
