@@ -76,7 +76,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043` and `bc250-dynamic-uma-scanout.patch` is `0044`:
+The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043`, `bc250-dynamic-uma-scanout.patch` is `0044` and `ch7218-dsc-status-check.patch` is `0045`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -124,9 +124,10 @@ The stable and BORE kernels carry these forty-five BC-250 patches in `patches/li
 0043-mm-export-batched-tlb-flush-for-drm.patch
 0044-bc250-amdgpu-window-map.patch
 0045-bc250-dynamic-uma-scanout.patch
+0046-ch7218-dsc-status-check.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches and the dynamic UMA patch numbered `0039` to `0044`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches, the dynamic UMA patch and the CH7218 DSC check numbered `0039` to `0045`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -175,6 +176,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0042-mm-export-batched-tlb-flush-for-drm.patch
 0043-bc250-amdgpu-window-map.patch
 0044-bc250-dynamic-uma-scanout.patch
+0045-ch7218-dsc-status-check.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -314,7 +316,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-five patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-six patches; drop it once CachyOS's 7.3 stable kernel has these commits.
 
 `mm-export-batched-tlb-flush-for-drm.patch` exports three mm
 functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
@@ -860,6 +862,29 @@ helper returns before touching anything. Plumbing mirrors the CH7218 quirk
 right after the quirk's DSC restore in `retrieve_link_cap()`, where
 `dongle_type` is already known — which also means it must be regenerated
 whenever the quirk patch changes.
+
+### CH7218 DSC decoder errors after a warm reboot: the DSC status check
+
+`ch7218-dsc-status-check.patch` (`0046` stable, `0045` RC), on by default.
+After some warm reboots a CH7218 keeps reporting a DSC decoder error
+(DP_DSC_STATUS `0x20F` bit 2, CHUNK_LENGTH_ERROR) and shows blocks of noise
+every second or two, on a DP link that is otherwise clean (all lanes locked,
+zero symbol errors). Clearing the bits does not help: they are set again
+within seconds. A forced re-detect fixes it at once (#40). The converter
+stays powered through a warm reboot, and apparently does not always take
+over the PPS sent with the new DSC enable. `cs_relink_at_boot` cannot catch
+it, because its re-detect runs at the first bring-up, before the
+compositor's 4K120 DSC modeset.
+
+After every modeset that enables DSC on a CH7218, the check reads
+DP_DSC_STATUS once, `amdgpu.cs_dsc_check_ms` (2000) later. A clean read ends
+it. An error is cleared and read again `amdgpu.cs_dsc_recheck_ms` (2000)
+later, and only an error that is back by then runs the relink's re-detect.
+The relink cooldown applies, and an error that comes back within 30 s of a
+re-detect the check started is logged and left until the next modeset, so
+it cannot loop. A healthy converter reads `0x00`, so the cost is one AUX read
+per DSC modeset. `cs_dsc_check_ms=0` turns it off at runtime; dmesg lines
+start with `bc250 dsc check:`.
 
 ### Solved: black screen from kernel takeover until a hotplug
 
