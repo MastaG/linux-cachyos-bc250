@@ -67,5 +67,63 @@ class RepairPkgbuildSums(unittest.TestCase):
             self.assertEqual((d / 'PKGBUILD').read_text(), before)
 
 
+    def make_mr(self, tmp, stale=False, changed=True):
+        """The CachyOS mesa case: fixed sources, a removed one whose checksum stayed, then two merge-request
+        patches whose content changed since upstream pinned them."""
+        d = Path(tmp)
+        fixed = [f'fixed {i}\n'.encode() for i in range(4)]
+        for i, blob in enumerate(fixed):
+            (d / f'f{i}.patch').write_bytes(blob)
+        old = [b'mr 1 old\n', b'mr 2 old\n']
+        now = [b'mr 1 now\n', b'mr 2 now\n'] if changed else old
+        for n, blob in zip((101, 102), now):
+            (d / f'{n}.patch').write_bytes(blob)  # makepkg takes a file already in the build directory
+        blobs = fixed[:2] + ([b'gone'] if stale else []) + old + fixed[2:]
+        src = ['"f0.patch"', '"f1.patch"', 'https://gitlab.example.org/m/m/-/merge_requests/101.patch',
+               'https://gitlab.example.org/m/m/-/merge_requests/102.patch', '"f2.patch"', '"f3.patch"']
+        s256 = "sha256sums=('" + "'\n            '".join(sha(x) for x in blobs) + "')\n"
+        sb2 = "b2sums=('" + "'\n        '".join(b2(x) for x in blobs) + "')\n"
+        (d / 'PKGBUILD').write_text('pkgname=x\nsource=(\n  ' + '\n  '.join(src) + f'\n)\n{s256}{sb2}',
+                                    encoding='utf-8')
+        return d, fixed[:2] + now + fixed[2:]
+
+    def arrays(self, d):
+        out = subprocess.run(['bash', '-c', 'source ./PKGBUILD; printf "%s\\n" "${sha256sums[@]}"; echo @@; '
+                              'printf "%s\\n" "${b2sums[@]}"'], cwd=d, capture_output=True, text=True,
+                             check=True).stdout.split('@@')
+        return out[0].split(), out[1].split()
+
+    def test_changed_merge_request_patches_are_pinned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, blobs = self.make_mr(tmp)
+            r = self.run_script(d)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('101.patch', r.stdout)
+            self.assertEqual(self.arrays(d), ([sha(x) for x in blobs], [b2(x) for x in blobs]))
+
+    def test_stale_checksum_and_changed_merge_request_patches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, blobs = self.make_mr(tmp, stale=True)
+            self.assertEqual(self.counts(d), [6, 7, 7])
+            r = self.run_script(d)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.counts(d), [6, 6, 6])
+            self.assertEqual(self.arrays(d), ([sha(x) for x in blobs], [b2(x) for x in blobs]))
+
+    def test_unchanged_merge_request_patches_change_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, _ = self.make_mr(tmp, changed=False)
+            before = (d / 'PKGBUILD').read_text()
+            self.assertEqual(self.run_script(d).returncode, 0)
+            self.assertEqual((d / 'PKGBUILD').read_text(), before)
+
+    def test_a_changed_fixed_source_still_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, _ = self.make_mr(tmp, stale=True)
+            (d / 'f3.patch').write_bytes(b'tampered\n')
+            before = (d / 'PKGBUILD').read_text()
+            self.assertEqual(self.run_script(d).returncode, 0)
+            self.assertEqual((d / 'PKGBUILD').read_text(), before)
+
 if __name__ == '__main__':
     unittest.main()
