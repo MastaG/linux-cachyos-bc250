@@ -536,22 +536,34 @@ class KernelPatchSetTests(unittest.TestCase):
         "amdgpu-vm-update-ctx.patch":
             "7.4 adds update-context callers 7.3 does not have (amdgpu_ualink.c, "
             "the amdgpu_gem.c evf error path) and a TLB invalidation fence in "
-            "amdgpu_gem_va_update_vm",
-        "amdgpu-vm-keep-partial-unmap-remainders.patch":
-            "7.4-rc5 dropped the partial-unmap clamp (upstream 8b899b15cb3f), so the RC patch "
-            "adds it back; 7.3 still has it and the stable patch only re-indents it",
+            "amdgpu_gem_va_update_vm; 7.4-rc7's amdgpu_vm_bo_del takes adev->notifier_lock "
+            "for userptr BOs, which the RC patch reaches through ctx->adev",
+        "bc250-gem-va-defer-tlb-flush.patch":
+            "7.4-rc7 keeps the TLB flush sequence in a dma_fence_chain (amdgpu_vm_tlb_flush takes a "
+            "chain node and wants the eviction lock): the RC settle allocates a node and leaves the "
+            "flush owed if it cannot; 7.3 has the callback struct and bumps the atomic sequence",
         "bc250-vm-live-flush.patch":
             "7.3's VMID manager is struct amdgpu_vmid_mgr walked by num_ids (7.4: amdgpu_kq_vmid_mgr "
             "with a vmid_mask), and 7.3's VM fini puts last_tlb_flush (7.4: last_seq_flush, last_tlb_inv)",
         "bc250-vm-live-flush-ack.patch":
             "7.3 has no scoped_guard over the eviction lock here and uses amdgpu_vm_eviction_lock/unlock; "
-            "its VMID manager is struct amdgpu_vmid_mgr (7.4: amdgpu_kq_vmid_mgr)",
+            "its VMID manager is struct amdgpu_vmid_mgr (7.4: amdgpu_kq_vmid_mgr); the RC comment "
+            "describes 7.4-rc7's fence-chain sequence",
         "bc250-gem-huge-fault.patch":
             "7.4's amdgpu_gem_fault holds a runtime-PM reference around the fault, so the RC "
             "patch takes one around the 2 MiB fault too; 7.3's has none",
         "bc250-kfd-align-dword.patch":
             "7.3's VMID manager is struct amdgpu_vmid_mgr bounded by num_ids (7.4: amdgpu_kq_vmid_mgr "
             "with a vmid_mask bitmap)",
+        "mm-export-batched-tlb-flush-for-drm.patch":
+            "7.4 tests a hugetlb vma with vma_is_hugetlb() (7.3: is_vm_hugetlb_page())",
+        "bc250-amdgpu-window-map.patch":
+            "7.4 keeps struct amdgpu_vm_update_params in amdgpu_vm_internal.h (the bc250 fields and the "
+            "batch struct go there), takes the eviction lock through amdgpu_vm_begin/end_critical, has an "
+            "AMDGPU_PL_NPA case in the PTE loop and a UALINK ioctl before ours; since 7.4-rc7 the "
+            "batch holds a dma_fence_chain node instead of the TLB callback struct, moved PDEs flush "
+            "through it, the job id lives in the update params, and the PDE branch of "
+            "amdgpu_vm_update_pdes takes the eviction lock as upstream's now does",
     }
 
     @staticmethod
@@ -940,8 +952,9 @@ class ReadmePackageTableTests(unittest.TestCase):
         built = {p.name[len("build-"):-len("-package.sh")]
                  for p in (ROOT / "scripts").glob("build-*-package.sh")}
         # scripts/build-package.sh builds the three kernel families; mesa and
-        # mesa-git each produce a lib32 split alongside.
-        built |= {"linux-cachyos-bc250", "lib32-mesa-git"}
+        # mesa-git each produce a lib32 split alongside; build-gamescope-package.sh
+        # builds lib32-gamescope after gamescope.
+        built |= {"linux-cachyos-bc250", "lib32-mesa-git", "lib32-gamescope"}
         for row in rows:
             for name in re.findall(r"`([^`]+)`", row.split("|")[1]):
                 with self.subTest(package=name):

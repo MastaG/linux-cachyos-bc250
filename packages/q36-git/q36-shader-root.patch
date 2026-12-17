@@ -1,0 +1,34 @@
+The compiled shaders are looked up as "vulkan/<name>.spv" below the directory
+the program was started from, which only works inside the source tree. Keep
+that for a source tree, and otherwise use the packaged copy in /usr/lib/q36.
+Q36_SHADER_ROOT names a different directory (the one that holds "vulkan/").
+
+--- a/q36_vulkan.c
++++ b/q36_vulkan.c
+@@ -3304,8 +3304,24 @@
+     }
+ 
+     memset(&q36_vk, 0, sizeof(q36_vk));
+-    if (!getcwd(q36_vk.shader_root, sizeof(q36_vk.shader_root)))
+-        q36_vk.shader_root[0] = '\0';
++    {
++        const char *root_env = getenv("Q36_SHADER_ROOT");
++        char probe[PATH_MAX];
++        if (root_env && root_env[0] &&
++            strlen(root_env) < sizeof(q36_vk.shader_root)) {
++            strcpy(q36_vk.shader_root, root_env);
++        } else {
++            if (!getcwd(q36_vk.shader_root, sizeof(q36_vk.shader_root)))
++                q36_vk.shader_root[0] = '\0';
++            /* Not a source tree: use the packaged shaders. */
++            if (!q36_vk.shader_root[0] ||
++                snprintf(probe, sizeof(probe), "%s/vulkan/matmul_f32.spv",
++                         q36_vk.shader_root) >= (int)sizeof(probe) ||
++                access(probe, R_OK) != 0) {
++                strcpy(q36_vk.shader_root, "/usr/lib/q36");
++            }
++        }
++    }
+     q36_vk.prof_ops = getenv("Q36_VK_PROF_OP") || getenv("Q36_VK_PROF") || getenv("Q36_VK_PROF_KERNEL");
+     /* write_mask marks the bindings each shader writes; the lazy-flush
+      * tracker uses it so host reads of input-only tensors do not submit

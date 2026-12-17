@@ -32,7 +32,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
 index c9d56d38d423..755dd5664b14 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3757,6 +3757,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3762,6 +3762,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	struct amdgpu_hdmi_vsdb_info vsdb_info = {0};
  	const struct edid *edid;
  	bool freesync_capable = false;
@@ -40,7 +40,7 @@ index c9d56d38d423..755dd5664b14 100644
  	enum adaptive_sync_type as_type = ADAPTIVE_SYNC_TYPE_NONE;
  
  	if (!connector->state) {
-@@ -3916,6 +3917,27 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3921,6 +3922,27 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  		}
  	}
  
@@ -68,7 +68,7 @@ index c9d56d38d423..755dd5664b14 100644
  	/*
  	 * Apply per-monitor FreeSync range quirks. Some panels report a
  	 * VRR minimum that does not operate reliably; force it when the
-@@ -3931,7 +3953,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3936,7 +3958,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	/* HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable. */
  	if ((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A ||
  	     as_type == FREESYNC_TYPE_PCON_IN_WHITELIST) &&

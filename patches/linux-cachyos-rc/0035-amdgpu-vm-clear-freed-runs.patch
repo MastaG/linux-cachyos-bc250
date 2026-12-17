@@ -27,7 +27,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 index 14b0e63e0..6b0c0bb0d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1699,15 +1699,45 @@ int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
+@@ -1721,15 +1721,45 @@ int amdgpu_vm_clear_freed(struct amdgpu_vm_update_ctx *ctx,
  		return r;
  
  	while (!list_empty(&ctx->freed)) {

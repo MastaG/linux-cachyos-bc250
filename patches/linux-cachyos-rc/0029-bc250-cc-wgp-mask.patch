@@ -134,7 +134,7 @@ index 98584e3b3..dc378dd1c 100644
  		int bc_se, bc_sh;
  		for (bc_se = 0; bc_se < adev->gfx.config.max_shader_engines; bc_se++) {
  			for (bc_sh = 0; bc_sh < adev->gfx.config.max_sh_per_se; bc_sh++) {
-@@ -10186,6 +10262,7 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
+@@ -10189,6 +10265,7 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
  		}
  		gfx_v10_0_select_se_sh(adev, 0xffffffff, 0xffffffff, 0xffffffff, 0);
  	}

@@ -64,7 +64,7 @@ upstream's sdot_4x8_iadd lowering unchanged.
  4 files changed, 207 insertions(+), 6 deletions(-)
 
 diff --git a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
-index f52c723a8e1..6b27d3f2919 100644
+index f52c723a..6b27d3f2 100644
 --- a/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
 +++ b/src/amd/compiler/instruction_selection/aco_select_nir_alu.cpp
 @@ -1824,6 +1824,7 @@ visit_alu_instr(isel_context* ctx, nir_alu_instr* instr)
@@ -99,10 +99,10 @@ index f52c723a8e1..6b27d3f2919 100644
        if (dst.regClass() == s1) {
           Operand op1(get_alu_src(ctx, instr->src[0]));
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 21b39eb8521..d946cca93d5 100644
+index 7fe9f5a3..87aa52f4 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
-@@ -64,6 +64,8 @@ get_nir_options_for_stage(struct radv_compiler_info *compiler_info, mesa_shader_
+@@ -65,6 +65,8 @@ get_nir_options_for_stage(struct radv_compiler_info *compiler_info, mesa_shader_
     const bool split_fma = (stage <= MESA_SHADER_GEOMETRY || stage == MESA_SHADER_MESH) && compiler_info->key.split_fma;
  
     ac_nir_set_options(compiler_info->ac, compiler_info->key.use_llvm, options);
@@ -111,7 +111,7 @@ index 21b39eb8521..d946cca93d5 100644
  
     if (split_fma) {
        if (options->float_mul_add16 & nir_float_muladd_support_has_ffma)
-@@ -175,6 +177,121 @@ radv_can_dump_shader_stats(const struct radv_compiler_info *compiler_info, nir_s
+@@ -176,6 +178,121 @@ radv_can_dump_shader_stats(const struct radv_compiler_info *compiler_info, nir_s
     return compiler_info->debug.dump_shader_stats && !radv_is_meta_shader(nir);
  }
  
@@ -233,7 +233,7 @@ index 21b39eb8521..d946cca93d5 100644
  void
  radv_optimize_nir(struct nir_shader *shader, bool optimize_conservatively)
  {
-@@ -845,7 +962,23 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
+@@ -848,7 +965,23 @@ radv_shader_spirv_to_nir(const struct radv_compiler_info *compiler_info, struct
        NIR_PASS(_, nir, nir_opt_find_array_copies);
        NIR_PASS(_, nir, nir_lower_vars_to_ssa);
  
@@ -259,10 +259,10 @@ index 21b39eb8521..d946cca93d5 100644
        NIR_PASS(_, nir, nir_opt_scalar_array_vars_to_vec, nir_var_function_temp | nir_var_mem_shared);
  
 diff --git a/src/compiler/nir/nir_opt_algebraic.py b/src/compiler/nir/nir_opt_algebraic.py
-index fb3576485e8..781366123b8 100644
+index b0db2799..f029b151 100644
 --- a/src/compiler/nir/nir_opt_algebraic.py
 +++ b/src/compiler/nir/nir_opt_algebraic.py
-@@ -461,10 +461,47 @@ optimizations += [
+@@ -473,10 +473,47 @@ optimizations += [
  
  # Shorthand for the expansion of just the dot product part of the [iu]dp4a
  # instructions.
@@ -314,7 +314,7 @@ index fb3576485e8..781366123b8 100644
  udot_4x8_a_b = ('iadd', ('iadd', ('umul24_relaxed', ('extract_u8', a, 0), ('extract_u8', b, 0)),
                                   ('umul24_relaxed', ('extract_u8', a, 1), ('extract_u8', b, 1))),
                          ('iadd', ('umul24_relaxed', ('extract_u8', a, 2), ('extract_u8', b, 2)),
-@@ -479,7 +516,17 @@ udot_2x16_a_b = ('iadd', ('umul24_relaxed', ('extract_u16', a, 0), ('extract_u16
+@@ -491,7 +528,17 @@ udot_2x16_a_b = ('iadd', ('umul24_relaxed', ('extract_u16', a, 0), ('extract_u16
                           ('umul24_relaxed', ('extract_u16', a, 1), ('extract_u16', b, 1)))
  
  optimizations.extend([
@@ -334,7 +334,7 @@ index fb3576485e8..781366123b8 100644
     (('sudot_4x8_iadd', a, b, c), ('iadd', sudot_4x8_a_b, c), '!options->has_sudot_4x8'),
     (('sdot_2x16_iadd', a, b, c), ('iadd', sdot_2x16_a_b, c), '!options->has_dot_2x16'),
 diff --git a/src/compiler/nir/nir_shader_compiler_options.h b/src/compiler/nir/nir_shader_compiler_options.h
-index 3fcaf9bc33e..351ae195a8c 100644
+index 3fcaf9bc..351ae195 100644
 --- a/src/compiler/nir/nir_shader_compiler_options.h
 +++ b/src/compiler/nir/nir_shader_compiler_options.h
 @@ -674,6 +674,10 @@ typedef struct nir_shader_compiler_options {

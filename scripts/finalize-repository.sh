@@ -68,6 +68,8 @@ required_metadata=(
 optional_metadata=(
     proton-cachyos-slr-bc250-info.env
     bc250-pytorch-info.env
+    q36-git-info.env
+    gamescope-info.env
 )
 for file in "${required_metadata[@]}"; do
     [[ -f "$OUT_DIR/$file" ]] || {
@@ -191,6 +193,29 @@ if [[ -f "$pytorch_info" && -n "$(value "$pytorch_info" BC250_PYTORCH_PKGVER)" ]
     pytorch_pkgrel="$(value "$pytorch_info" BC250_PYTORCH_PKGREL)"
 fi
 
+# Opt-in and optional for the same reason as the two above: it follows the
+# upstream main branch, so its first build (or any later one) can fail without
+# that being a reason to hold back everything else.
+q36_info="$OUT_DIR/q36-git-info.env"
+q36_present=false
+if [[ -f "$q36_info" && -n "$(value "$q36_info" Q36_PKGVER)" ]]; then
+    q36_present=true
+    q36_pkgver="$(value "$q36_info" Q36_PKGVER)"
+    q36_pkgrel="$(value "$q36_info" Q36_PKGREL)"
+    q36_commit="$(value "$q36_info" Q36_COMMIT)"
+fi
+
+# Temporary (packages/gamescope/UPSTREAM): CachyOS's own gamescope and
+# lib32-gamescope PKGBUILDs at a version CachyOS's repositories do not carry
+# yet. Optional: a failed build keeps CachyOS's own packages in use.
+gamescope_info="$OUT_DIR/gamescope-info.env"
+gamescope_present=false
+if [[ -f "$gamescope_info" && -n "$(value "$gamescope_info" GAMESCOPE_VERSION)" ]]; then
+    gamescope_present=true
+    gamescope_version="$(value "$gamescope_info" GAMESCOPE_VERSION)"
+    lib32_gamescope_version="$(value "$gamescope_info" LIB32_GAMESCOPE_VERSION)"
+fi
+
 for field in \
     stable_pkgbase stable_pkgver stable_pkgrel \
     rc_pkgbase rc_pkgver rc_pkgrel \
@@ -261,6 +286,9 @@ proton_native_count="$(pkgbase_count proton-cachyos-native-bc250)"
 proton_slr_count="$(pkgbase_count proton-cachyos-slr-bc250)"
 [[ "$proton_slr_present" == true ]] || proton_slr_count=1
 pytorch_count="$(pkgbase_count bc250-pytorch)"
+q36_count="$(pkgbase_count q36-git)"
+gamescope_count="$(pkgbase_count gamescope)"
+lib32_gamescope_count="$(pkgbase_count lib32-gamescope)"
 
 (( stable_count >= 2 )) || { printf 'ERROR: expected stable kernel + headers; found %d package(s)\n' "$stable_count" >&2; exit 1; }
 (( rc_count >= 2 )) || { printf 'ERROR: expected RC kernel + headers; found %d package(s)\n' "$rc_count" >&2; exit 1; }
@@ -280,6 +308,13 @@ pytorch_count="$(pkgbase_count bc250-pytorch)"
 (( proton_slr_count == 1 )) || { printf 'ERROR: expected exactly one proton-cachyos-slr-bc250 package; found %d\n' "$proton_slr_count" >&2; exit 1; }
 if [[ "$pytorch_present" == true ]]; then
     (( pytorch_count == 1 )) || { printf 'ERROR: expected exactly one bc250-pytorch package; found %d\n' "$pytorch_count" >&2; exit 1; }
+fi
+if [[ "$q36_present" == true ]]; then
+    (( q36_count == 1 )) || { printf 'ERROR: expected exactly one q36-git package; found %d\n' "$q36_count" >&2; exit 1; }
+fi
+if [[ "$gamescope_present" == true ]]; then
+    (( gamescope_count == 1 )) || { printf 'ERROR: expected exactly one gamescope package; found %d\n' "$gamescope_count" >&2; exit 1; }
+    (( lib32_gamescope_count == 1 )) || { printf 'ERROR: expected exactly one lib32-gamescope package; found %d\n' "$lib32_gamescope_count" >&2; exit 1; }
 fi
 
 # The database is rebuilt after every component so the runner can publish each
@@ -430,6 +465,38 @@ if [[ "$pytorch_present" == true ]]; then
   see [ROCm](https://github.com/MastaG/linux-cachyos-bc250/blob/main/docs/ROCM.md).
 - Not part of \`linux-cachyos-bc250-meta\`: \`sudo pacman -S bc250-pytorch\`.
 EOF_PYTORCH_NOTES
+)"
+fi
+
+q36_section=""
+if [[ "$q36_present" == true ]]; then
+    q36_section="$(cat <<EOF_Q36_NOTES
+
+## q36-git (opt-in)
+
+- Package version: \`${q36_pkgver}-${q36_pkgrel}\`
+- Ninnix/q36 main commit: \`${q36_commit}\`
+- QuarkStar: Vulkan LLM inference written for the BC-250 (\`q36\`, \`q36-server\`,
+  \`q36-agent\`, \`q36-bench\`, \`q36-eval\`), built for Zen 2. The compiled shaders
+  are in \`/usr/lib/q36\`; \`q36-download-model\` stores models in
+  \`~/.local/share/q36/gguf\`. Upstream's documentation is in \`/usr/share/doc/q36\`.
+- Not part of \`linux-cachyos-bc250-meta\`: \`sudo pacman -S q36-git\`.
+EOF_Q36_NOTES
+)"
+fi
+
+gamescope_section=""
+if [[ "$gamescope_present" == true ]]; then
+    gamescope_section="$(cat <<EOF_GAMESCOPE_NOTES
+
+## gamescope + lib32-gamescope (temporary)
+
+- Package versions: gamescope \`${gamescope_version}\`, lib32-gamescope \`${lib32_gamescope_version}\`
+- CachyOS's own PKGBUILDs, unchanged, built here because CachyOS's repositories still
+  ship an older gamescope. This repository comes first in \`pacman.conf\`, so
+  \`sudo pacman -Syu\` picks these up. They are removed again once CachyOS publishes
+  this version or a newer one; CachyOS's packages then take over.
+EOF_GAMESCOPE_NOTES
 )"
 fi
 
@@ -643,6 +710,8 @@ systemctl --user restart pipewire pipewire-pulse wireplumber
   Read \`/usr/share/doc/bc250-vcn-fw/README.md\` for where the file comes from.
 - Not part of \`linux-cachyos-bc250-meta\`; you do not need it.
 ${pytorch_section}
+${q36_section}
+${gamescope_section}
 
 ## aic8800d80-dkms -- removed
 
@@ -883,6 +952,8 @@ printf '    bc250-fixes: %s-%s\n' "$bc250_fixes_pkgver" "$bc250_fixes_pkgrel"
 printf '    bc250-ch7218-fw: %s-%s\n' "$bc250_ch7218_fw_pkgver" "$bc250_ch7218_fw_pkgrel"
 printf '    bc250-vcn-fw: %s-%s\n' "$bc250_vcn_fw_pkgver" "$bc250_vcn_fw_pkgrel"
 [[ "$pytorch_present" != true ]] || printf '    bc250-pytorch: %s-%s\n' "$pytorch_pkgver" "$pytorch_pkgrel"
+[[ "$q36_present" != true ]] || printf '    q36-git: %s-%s\n' "$q36_pkgver" "$q36_pkgrel"
+[[ "$gamescope_present" != true ]] || printf '    gamescope: %s, lib32-gamescope: %s\n' "$gamescope_version" "$lib32_gamescope_version"
 printf '    linux-cachyos-bc250-meta: %s-%s\n' "$linux_cachyos_bc250_meta_pkgver" "$linux_cachyos_bc250_meta_pkgrel"
 printf '    protonge-latest-bc250: %s-%s (%s, OptiScaler %s)\n' \
     "$protonge_pkgver" "$protonge_pkgrel" "$protonge_ge_tag" "$protonge_optiscaler"

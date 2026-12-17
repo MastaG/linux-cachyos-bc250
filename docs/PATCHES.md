@@ -28,6 +28,15 @@ match their RC form (the TLB fence API is the 7.4 one), `0036` only around that,
 lost its VCP-rule hunk because 7.3.8 no longer has that rule. The other patches are unchanged
 and still apply without fuzz.
 
+**Rebasing onto 7.3.9 (2026-12-15).** `cachyos-7.3.9-1` brings upstream `8b899b15cb3f`
+("drm/amdgpu: clear the entire mapping when partially unmapping", in 7.4 since rc5): it
+drops the clamp of the removed mappings to the unmapped range in
+`amdgpu_vm_bo_clear_mappings()`. Three patches changed, all in that loop and all now
+matching their RC form: `0030` and `0031` only lost the clamp from their context (same
+changed lines as before), and `0033` restores the clamp (with its comment) instead of
+re-indenting it, as on the RC, so partial unmaps keep clearing only the unmapped range.
+The other patches are unchanged and still apply without fuzz.
+
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
 applied in order to a clean `cachyos-7.4-rc1-1` tree and regenerated from it, keeping
@@ -67,7 +76,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-two BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040` and `bc250-hdr10plus-vsif.patch` is `0041`:
+The stable and BORE kernels carry these forty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043` and `bc250-dynamic-uma-scanout.patch` is `0044`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -112,9 +121,12 @@ The stable and BORE kernels carry these forty-two BC-250 patches in `patches/lin
 0040-amdgpu-vm-keep-huge-remainder.patch
 0041-bc250-kfd-align-dword.patch
 0042-bc250-hdr10plus-vsif.patch
+0043-mm-export-batched-tlb-flush-for-drm.patch
+0044-bc250-amdgpu-window-map.patch
+0045-bc250-dynamic-uma-scanout.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode and the HDR10+ packet numbered `0039`, `0040` and `0041`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches and the dynamic UMA patch numbered `0039` to `0044`), spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -160,6 +172,9 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0039-amdgpu-vm-keep-huge-remainder.patch
 0040-bc250-kfd-align-dword.patch
 0041-bc250-hdr10plus-vsif.patch
+0042-mm-export-batched-tlb-flush-for-drm.patch
+0043-bc250-amdgpu-window-map.patch
+0044-bc250-dynamic-uma-scanout.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -198,9 +213,9 @@ update, which leaves them unmapped until then. KFD and user queues read them in
 between: on rc5, KytyPS5-Native stopped on a GPU read fault seconds after a
 title started drawing. The patch clears only the requested range again, as
 before rc5, and fixes the leak where it is: an invalids-list mapping gets its
-PTEs cleared like a valid one when it is unmapped or its BO is deleted. 7.3
-still has the clamp, so the stable patch only adds the clearing; if
-8b899b15cb3f reaches 7.3.y it stops applying and needs the RC version.
+PTEs cleared like a valid one when it is unmapped or its BO is deleted.
+8b899b15cb3f reached 7.3.y in 7.3.9, so since then the stable patch restores
+the clamp the same way the RC patch does.
 `amdgpu.bc250_prt_remainder` (read-only, `Y`) tells userspace about it:
 KytyPS5-Native reads it and stops pre-splitting PRT mappings around a
 replacement, one GEM_VA less per streamed map (31% less GPU bind time per map
@@ -299,7 +314,50 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-two patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+With it the stable set is forty-five patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+
+`mm-export-batched-tlb-flush-for-drm.patch` exports three mm
+functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
+`tlb_gather_mmu_alloc()` and `tlb_finish_mmu_free()`, so a driver can zap many ranges of a `VM_PFNMAP`
+mapping it owns with one TLB flush. Existing callers are unchanged. It changes vmlinux, so an `amdgpu.ko`
+with the window map does not load on a kernel without it. Used by `bc250-amdgpu-window-map.patch`.
+
+`bc250-dynamic-uma-scanout.patch` keeps the VRAM carve-out free for the display. DCN 2.0.1 has no display
+GPUVM, so every framebuffer that goes to the screen is pinned as one contiguous block inside the carve-out
+(`UMA_SIZE`). With a small carve-out, the usual 512 MB, that is also where RADV puts a game's allocations
+first: a DX12 title fills it within seconds, the pin in `amdgpu_dm_plane_helper_prepare_fb()` fails with
+`-ENOMEM` and Gamescope aborts on the failed flip
+([issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28)). With `amdgpu.bc250_dynamic_uma=1`,
+while the carve-out is 1 GiB or smaller, a userspace allocation that asks for VRAM and does not have to be
+contiguous is created in GTT (the same GDDR6 on this board); a framebuffer that the pin has moved into VRAM
+keeps VRAM as its preferred domain, so command submission does not move it back before the next flip; and
+128 MiB of the carve-out is kept back from allocations that are neither kernel-owned nor contiguous, on any
+split. **Off by default** (read-only at runtime): it changes where every client's buffers go, and it has been
+tested on one board only. It does in the kernel, for every client, what `BC250_EXPERIMENTAL_PRIVATE_GTT=1`
+does in Mesa for RADV. By ssanchez-mad, based on alexcid123's RFC for plain 7.3.6
+(`bc250-512mb-dynamic-vram-patch`), without its `amdgpu_dm.c` hunk: that tested `DCE_HWIP` for 2.0.1, and the
+board reports 2.0.3, where `gpu_vm_support` is already off. Tested on one BC-250 as an external `amdgpu`
+module on 7.3.8: Hogwarts Legacy in Game Mode ran 12 minutes with a 512 MB carve-out and 3 minutes with
+1 GiB, VRAM in use never above 180 MiB, where it aborted within 30 s of its window appearing before. Not
+tested: carve-outs above 1 GiB, non-RADV clients, suspend.
+
+`bc250-amdgpu-window-map.patch` adds
+`DRM_IOCTL_AMDGPU_BC250_WINMAP`: a process creates a window (one VMA, up to 64 GiB) and maps or unmaps
+pieces of GEM buffers in it for the CPU and the GPU together, up to 4096 per call, with one CPU TLB flush
+per call instead of three syscalls and a flush per piece. Ours, not upstream; built on
+`amdgpu-vm-update-ctx.patch`, `amdgpu-vm-explicit-sync-prt-unmaps.patch`,
+`bc250-gem-va-defer-tlb-flush.patch` and `amdgpu-vm-clear-freed-runs.patch`. Nothing changes for a
+process that does not create a window; KytyPS5-Native uses it only where a title opts in.
+**Both switches are opt-in (default 0)**: `amdgpu.bc250_winmap=1` lets processes create windows (with
+0, the probe still answers and reports it off, and window creation fails), and
+`amdgpu.bc250_winmap_onejob=1` writes a call's GPU page tables in one SDMA job instead of one per
+mapping range (measured on PPSA38500 only). To enable them, put
+`options amdgpu bc250_winmap=1 bc250_winmap_onejob=1` in a file in `/etc/modprobe.d/` and rebuild the
+initramfs (amdgpu loads from it), or add `amdgpu.bc250_winmap=1 amdgpu.bc250_winmap_onejob=1` to the
+kernel command line; both can also be written at runtime in `/sys/module/amdgpu/parameters/`.
+`bc250_winmap_stats` and `bc250_winmap_job_stats` count what it did. Measured and run on 7.3.8; the
+7.4 port (the update parameters moved to `amdgpu_vm_internal.h`, the eviction lock is taken through
+`amdgpu_vm_begin_critical()`) is compile-tested only so far.
 
 `bc250-gem-huge-fault.patch` lets amdgpu map a GEM buffer to the CPU with 2 MiB
 page-table entries instead of 4 KiB ones. Ours, not upstream. **Off by default

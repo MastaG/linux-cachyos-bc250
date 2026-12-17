@@ -1,0 +1,104 @@
+# Maintainer: MastaG
+#
+# QuarkStar (q36): Vulkan LLM inference written for the AMD BC-250, built from
+# the upstream main branch. Opt-in and deliberately NOT a dependency of
+# linux-cachyos-bc250-meta.
+#
+# Not derived from an upstream PKGBUILD (upstream ships none). The CI build
+# script replaces _commit with the main commit it resolved, so a package always
+# names the exact source it was built from; a plain `makepkg` here builds
+# whatever main is at that moment.
+#
+# Two things are changed for a system-wide install, both in prepare() and both
+# fail the build when upstream moves the code they touch:
+# - q36-shader-root.patch: the programs look for their compiled shaders in
+#   "vulkan/" below the directory they were started from. They still do that
+#   in a source tree, and otherwise use /usr/lib/q36 (Q36_SHADER_ROOT overrides).
+# - q36-download-model (upstream's download_model.sh) stores models in
+#   ~/.local/share/q36/gguf instead of next to the script. Q36_GGUF_DIR
+#   overrides, as upstream; give it an absolute path.
+#
+# pkgver follows the upstream commit. Raise pkgrel when only this packaging
+# changes, or the new package has the same file name as the old one.
+pkgname=q36-git
+_commit=main
+pkgver=0
+pkgrel=1
+pkgdesc="QuarkStar: Vulkan LLM inference for the AMD BC-250 (Qwen3.6/3.8/4, Inkling 2 Mini), from upstream main"
+arch=('x86_64')
+url="https://github.com/Ninnix/q36"
+license=('MIT')
+depends=('glibc' 'vulkan-icd-loader' 'curl')
+makedepends=('git' 'glslang' 'vulkan-headers')
+optdepends=('vulkan-radeon: RADV, the Vulkan driver for the BC-250')
+provides=('q36')
+conflicts=('q36')
+# The upstream Makefile sets its own optimisation flags and has no LTO or
+# debug-package support; -ffast-math and the CPU flags below are part of what
+# was benchmarked, so makepkg's flags must not replace them.
+options=('!lto' '!debug')
+source=("q36::git+https://github.com/Ninnix/q36.git#commit=${_commit}"
+        'q36-shader-root.patch')
+sha256sums=('SKIP'
+            'SKIP')
+
+# Zen 2 without the two instructions the BC-250's CPU lacks. Upstream's default
+# is -march=native, which would tune for the build machine.
+_cpuflags='-march=znver2 -mtune=znver2 -mno-rdseed -mno-xsaves'
+
+pkgver() {
+    cd "$srcdir/q36"
+    printf '%s.r%s.g%s' \
+        "$(git log -1 --format=%cd --date=format:%Y%m%d)" \
+        "$(git rev-list --count HEAD)" \
+        "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd "$srcdir/q36"
+    patch -Np1 -i "$srcdir/q36-shader-root.patch"
+
+    # The script keeps everything below its own directory ($ROOT): the gguf/
+    # download directory and the legacy q36moe.gguf link. Installed in /usr/bin
+    # that cannot work, so $ROOT becomes the user's data directory.
+    local _root_line='ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)'
+    [[ "$(grep -cxF -- "$_root_line" download_model.sh)" == 1 ]] || {
+        echo 'ERROR: download_model.sh no longer sets ROOT the way this PKGBUILD rewrites' >&2
+        return 1
+    }
+    grep -qxF 'OUT_DIR=${Q36_GGUF_DIR:-"$ROOT/gguf"}' download_model.sh || {
+        echo 'ERROR: download_model.sh no longer derives OUT_DIR from ROOT' >&2
+        return 1
+    }
+    sed -i 's|^ROOT=\$(CDPATH= cd -- "\$(dirname -- "\$0")" && pwd)$|ROOT=${XDG_DATA_HOME:-$HOME/.local/share}/q36; mkdir -p -- "$ROOT"|' download_model.sh
+    grep -qxF 'ROOT=${XDG_DATA_HOME:-$HOME/.local/share}/q36; mkdir -p -- "$ROOT"' download_model.sh
+}
+
+build() {
+    cd "$srcdir/q36"
+    # makepkg exports CFLAGS, and the Makefile only sets its own with ?=.
+    unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+    # vulkan-bc250 re-runs make with -B, so the patched tree is built in full.
+    make vulkan-bc250 NATIVE_CPU_FLAG="$_cpuflags"
+}
+
+package() {
+    cd "$srcdir/q36"
+    local bin
+    for bin in q36 q36-server q36-agent q36-bench q36-eval; do
+        install -Dm755 "$bin" "$pkgdir/usr/bin/$bin"
+    done
+    install -Dm755 download_model.sh "$pkgdir/usr/bin/q36-download-model"
+
+    install -d "$pkgdir/usr/lib/q36/vulkan"
+    install -m644 vulkan/*.spv "$pkgdir/usr/lib/q36/vulkan/"
+
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/q36/README.md"
+    install -Dm644 MODEL_CARD.md "$pkgdir/usr/share/doc/q36/MODEL_CARD.md"
+    install -d "$pkgdir/usr/share/doc/q36/docs"
+    install -m644 docs/*.md "$pkgdir/usr/share/doc/q36/docs/"
+    # The benchmark tool needs a prompt text; ship the one upstream measures with.
+    install -Dm644 tests/long_context_story_prompt.txt \
+        "$pkgdir/usr/share/q36/long_context_story_prompt.txt"
+}

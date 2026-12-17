@@ -64,7 +64,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 index 9f75e472a..cca9d2a5e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -402,6 +402,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
+@@ -388,6 +388,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
  	spin_unlock(&vm->stats_lock);
  }
  
@@ -102,7 +102,7 @@ index 9f75e472a..cca9d2a5e 100644
  /**
   * amdgpu_vm_update_ctx_ensure_unmap_synced - VM update sync helper
   * @ctx: context for updating the VM
-@@ -418,11 +449,13 @@ int amdgpu_vm_update_ctx_ensure_unmap_synced(struct amdgpu_vm_update_ctx *ctx)
+@@ -404,11 +435,13 @@ int amdgpu_vm_update_ctx_ensure_unmap_synced(struct amdgpu_vm_update_ctx *ctx)
  
  	/*
  	 * Implicitly sync to command submissions in the same VM before
@@ -118,7 +118,7 @@ index 9f75e472a..cca9d2a5e 100644
  	if (r)
  		return r;
  
-@@ -2076,7 +2109,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2091,7 +2124,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
  	if (valid)
@@ -127,7 +127,7 @@ index 9f75e472a..cca9d2a5e 100644
  	else
  		amdgpu_vm_free_mapping(ctx->adev, vm, mapping,
  				       bo_va->last_pt_update);
-@@ -2100,6 +2133,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2115,6 +2148,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  				uint64_t saddr, uint64_t size)
  {
  	struct amdgpu_bo_va_mapping *before, *after, *tmp, *next;
@@ -135,7 +135,7 @@ index 9f75e472a..cca9d2a5e 100644
  	LIST_HEAD(removed);
  	uint64_t eaddr;
  	int r;
-@@ -2158,8 +2192,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2173,8 +2207,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(tmp, next, &removed, list) {
  		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
@@ -146,7 +146,7 @@ index 9f75e472a..cca9d2a5e 100644
  		trace_amdgpu_vm_bo_unmap(NULL, tmp);
  	}
  
-@@ -2288,9 +2323,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2313,9 +2348,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(mapping, next, &bo_va->valids, list) {
  		list_del(&mapping->list);
  		amdgpu_vm_it_remove(mapping, &vm->va);

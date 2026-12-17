@@ -1,7 +1,7 @@
 # Runs the small BC-250 corrections in bc250-fixes.sh (bc250-fixes).
 #
-# Triggered when this package or a package it corrects is installed or
-# upgraded, so a fix that an upgrade undoes is applied again right away. Each
+# Triggered when this package, a package it corrects or any BC-250 package is
+# installed or upgraded, so a fix that an upgrade undoes is applied again right away. Each
 # fix only acts while its problem is still there. Currently:
 #   cachyos-handheld  "Return to Gaming Mode" shortcut points at steamosctl,
 #                     which fails on a BC-250; repointed at steamos-session-select
@@ -12,6 +12,13 @@
 #   scx-scheds        scx_lavd's Auto mode gets --no-futex-boost in
 #                     /etc/scx_loader.toml (no futex BPF hooks), unless the user
 #                     configured lavd there already
+#   bc250-fixes       once each (marker files in /etc, so a user's later choice is
+#                     kept): an existing vm.swappiness = 100 line in /etc/sysctl.d
+#                     or /etc/sysctl.conf -> 10, nothing added (/etc/.swappiness_tweaked);
+#                     amdgpu.bc250_dynamic_uma=1 in /etc/default/limine on boards
+#                     with a 256 or 512 MiB carve-out that boot with Limine, unless
+#                     the parameter is there already, then
+#                     limine-mkinitcpio (/etc/.dynamic_uma)
 
 [Trigger]
 Operation = Install
@@ -20,6 +27,9 @@ Type = Package
 Target = cachyos-handheld
 Target = scx-scheds
 Target = bc250-fixes
+# Any BC-250 package (kernels and headers, bc250-cec, bc250-dual-audio, ...), so the
+# one-time fixes also reach a freshly flashed image at its first BC-250 update.
+Target = *bc250*
 
 [Action]
 Description = Applying BC-250 fixes (bc250-fixes)...

@@ -1,0 +1,8 @@
+TEMPORARY. This PKGBUILD is CachyOS's own, copied unchanged from
+https://github.com/CachyOS/CachyOS-PKGBUILDS/tree/0f041ffb37fe94514edfc5623945ae6b4215bcc7/handheld/gamescope
+(gamescope 3.17.1-1, committed there on 2026-12-13). CachyOS's binary repositories still
+shipped 3.17.0 when it was added here (2026-12-16); 3.17.1 has a fix we need.
+Remove packages/gamescope and packages/lib32-gamescope (and their CI wiring) once CachyOS's
+repositories carry 3.17.1 or later, and add both names to scripts/retired-packages.sh.
+scripts/build-gamescope-package.sh adds -Dwlroots:werror=false to its build copy (bundled wlroots
+vs libinput 1.33: -Werror=switch on LIBINPUT_SWITCH_CAMERA_LENS_COVER); this file stays CachyOS's.

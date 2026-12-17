@@ -25,11 +25,13 @@ Packages: <https://github.com/MastaG/linux-cachyos-bc250/releases/tag/repo>
 | `protonge-latest-bc250` | GE-Proton with FSR4 ready to go |
 | `bc250-dual-audio` | Dolby Digital 5.1 output over DisplayPort |
 | `bc250-cec` | Identifies as `SteamOS` over HDMI CEC; retrains the link when the display powers on or switches to the board |
-| `bc250-fixes` | Small corrections for other packages: a pacman hook that repairs the broken Return to Gaming Mode shortcut from `cachyos-handheld`, makes the Steam beta's `/run/host/...` tool paths resolve, removes `steamos-manager` -- whose session-switch half does not work against this image's display manager, so *Switch to Desktop* bounces back to Steam -- and runs the kernel's `ksoftirqd` threads at real-time priority (`bc250-ksoftirqd-rt.service`), above KytyPS5-Native's real-time game threads, so GPU page-table updates are not starved (late flushes, game watchdog aborts, GPU page faults), and starts the `scx_lavd` scheduler without its futex boosting (`--no-futex-boost` in `/etc/scx_loader.toml`, unless you configured lavd there yourself): its futex hooks cost CPU on every wake of a game's threads and can leave a thread stuck behind a pinned real-time thread |
+| `bc250-fixes` | Small corrections for other packages: a pacman hook that repairs the broken Return to Gaming Mode shortcut from `cachyos-handheld`, makes the Steam beta's `/run/host/...` tool paths resolve, removes `steamos-manager` -- whose session-switch half does not work against this image's display manager, so *Switch to Desktop* bounces back to Steam -- and runs the kernel's `ksoftirqd` threads at real-time priority (`bc250-ksoftirqd-rt.service`), above KytyPS5-Native's real-time game threads, so GPU page-table updates are not starved (late flushes, game watchdog aborts, GPU page faults), and starts the `scx_lavd` scheduler without its futex boosting (`--no-futex-boost` in `/etc/scx_loader.toml`, unless you configured lavd there yourself): its futex hooks cost CPU on every wake of a game's threads and can leave a thread stuck behind a pinned real-time thread. Once each, and never again after (marker files `/etc/.swappiness_tweaked` and `/etc/.dynamic_uma`, so your own later choice stays): `vm.swappiness` 100 -> 10 where a file in `/etc/sysctl.d` or `/etc/sysctl.conf` sets 100 (only that line is changed, nothing is added; in a dense-city drive this cut a PS5 game's major page faults from 12/s to 2/s), and on boards with a 256 or 512 MiB carve-out that boot with Limine, `amdgpu.bc250_dynamic_uma=1` added to the existing line in `/etc/default/limine` plus `limine-mkinitcpio`, unless the parameter is already there ([below](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)); GRUB and systemd-boot systems are left alone |
 | `bc250-paccache-cleanup` | Optional: empties the pacman package cache after every update, to save disk space |
 | `bc250-ch7218-fw` | Optional: UGREEN's updater and five firmware images for the UGREEN DP-to-HDMI 2.1 adapter, behind a manual flash command (see [docs/HDMI.md](docs/HDMI.md#ugreen-dp-to-hdmi-21-adapter-firmware-optional)) |
 | `bc250-vcn-fw` | Parked: the firmware file for the BC-250 VCN video-block experiment. No shipped kernel uses it (see [Hardware video (VCN)](#hardware-video-vcn-parked)) |
 | `bc250-pytorch` | Optional: PyTorch with ROCm built for the BC-250 GPU, in its own Python under `/opt` (see [docs/ROCM.md](docs/ROCM.md#pytorch-bc250-pytorch)). New: tested on one board so far |
+| `q36-git` | Optional: [QuarkStar (q36)](https://github.com/Ninnix/q36), Vulkan LLM inference written for the BC-250, built from its `main` branch. Not part of the meta package: `sudo pacman -S q36-git`. |
+| `gamescope`, `lib32-gamescope` | Temporary: CachyOS's own gamescope 3.17.1 packages (their PKGBUILDs, unchanged), built here until CachyOS's repositories ship 3.17.1 or newer. Arrives with `sudo pacman -Syu`; removed again once CachyOS has it |
 | `linux-cachyos-bc250-meta` | Installs the recommended set in one go |
 
 Emulator packages for the BC-250 are maintained in a separate repository, with its own pacman repository: [bc250-emulators](https://github.com/MastaG/bc250-emulators).
@@ -934,6 +936,10 @@ Each of these is genuinely optional; the defaults are fine.
   off by default; lets a compositor send HDR10+ per-frame metadata to an HDR10+
   TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
   or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
+- **[Small VRAM carve-out in Game Mode](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)** (`bc250-dynamic-uma-scanout.patch`) —
+  off in the kernel, turned on once by `bc250-fixes` on 256/512 MiB carve-outs with Limine; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
+  buffers go to GTT so a game cannot fill the memory the display scans out from (Gamescope aborting
+  with `Failed to pin framebuffer: -ENOMEM`, issue #28).
 - **[AMDGPU scheduler tuning](#optional-amdgpu-scheduler-tuning)** — `sched_policy=2`
   helps some systems and hurts others. Workload-dependent; measure it.
 - **[GPU telemetry cache](docs/PATCHES.md#gpu-telemetry-cache-tunables)** — tunables for
@@ -951,6 +957,64 @@ Each of these is genuinely optional; the defaults are fine.
   **off by default, experimental**; `amdgpu.bc250_huge_fault=1` maps GEM buffers
   to the CPU with 2 MiB pages where it can, which cut page walks and frame time
   in a CPU-bound KytyPS5-Native title.
+
+## Call for testers: a free VRAM carve-out for the screen (`bc250_dynamic_uma`)
+
+**Turned on once by `bc250-fixes` (from pkgrel 8) on boards with a 256 or 512 MiB carve-out that boot with Limine**;
+the kernel default is still off, and other boards (1 GiB or more, GRUB, systemd-boot) can enable it by hand as below.
+If you remove it, it stays removed (`/etc/.dynamic_uma` records that it was done). Reports are still welcome in
+[issue #28](https://github.com/MastaG/linux-cachyos-bc250/issues/28).
+
+**What it is for.** On this board every picture that goes to the screen has to sit in one contiguous block inside
+the carve-out. Games put their own buffers there first, so a DX12 game can fill it within seconds; the next screen
+buffer then has no room and Gamescope aborts with `Failed to pin framebuffer: -ENOMEM`. With
+`amdgpu.bc250_dynamic_uma=1`, while the carve-out is 1 GiB or smaller, a game's buffers go to GTT instead (the same
+GDDR6 on this board) and 128 MiB of the carve-out is kept for the screen. The patch is by ssanchez-mad, based on
+alexcid123's RFC; details are in [docs/PATCHES.md](docs/PATCHES.md).
+
+**What we have seen so far** (two boards, short sessions):
+
+- Hogwarts Legacy in Game Mode, which aborted within 30 s of its window appearing, ran 12 minutes with a 512 MB
+  carve-out (ssanchez-mad).
+- Red Dead Redemption 2 (DX12) on our board: VRAM in use 278 of 512 MiB instead of 504, the same total memory, and
+  it played the same, with no errors in the kernel log.
+
+**What has not been tested, and where we want reports:**
+
+- more PC games, on DX12 and on Vulkan, in Game Mode and on the desktop;
+- recompiled ports and emulators, **PS5 emulation (KytyPS5-Native) above all**: it manages GPU memory in its own
+  way and nobody has run it with this switch yet;
+- long sessions, suspend and resume, a second screen, HDR and VRR;
+- carve-outs above 1 GiB (the switch should then only hold back the 128 MiB).
+
+**How to enable it** on CachyOS with Limine (append inside the quotes of the existing line, then regenerate the
+boot entry and reboot). It needs the kernel build that follows 2026-12-13 (newer than 7.3.8-2.496; the RC kernel has
+it too):
+
+```bash
+sudo sed -i 's|^\(KERNEL_CMDLINE\[default\]+=".*\)"$|\1 amdgpu.bc250_dynamic_uma=1"|' /etc/default/limine
+sudo limine-mkinitcpio
+```
+
+Check after the reboot (prints `1` when active), and watch VRAM while a game runs:
+
+```bash
+cat /sys/module/amdgpu/parameters/bc250_dynamic_uma
+cat /sys/class/drm/card*/device/mem_info_vram_used
+```
+
+To switch it off again:
+
+```bash
+sudo sed -i 's| amdgpu.bc250_dynamic_uma=1||' /etc/default/limine
+sudo limine-mkinitcpio
+```
+
+**What to report:** the game or program and its API, your carve-out size, how long you ran it, VRAM in use while it
+ran, and whether anything changed: frame rate, stutter while loading, picture errors, a black screen, a crash. If
+something goes wrong, attach `journalctl -k -b`. "It behaves the same" is a useful report too.
+
+---
 
 ## Optional AMDGPU scheduler tuning
 

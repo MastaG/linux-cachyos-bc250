@@ -1,5 +1,5 @@
 diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
-index 1aa15a60deb2..060be92bcd68 100644
+index 1aa15a6..fd361fb 100644
 --- a/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
 +++ b/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
 @@ -53,8 +53,8 @@
@@ -13,3 +13,158 @@ index 1aa15a60deb2..060be92bcd68 100644
  
  /* unit: mV */
  #define CYAN_SKILLFISH_VDDC_MIN			700
+@@ -66,6 +66,12 @@ static struct gfx_user_settings {
+ 	uint32_t vddc;
+ } cyan_skillfish_user_settings;
+ 
++static struct {
++	uint32_t sclk;
++	uint32_t vddc;
++	bool valid;
++} cyan_skillfish_committed;
++
+ static uint32_t cyan_skillfish_sclk_default;
+ 
+ static uint cs_activity_cache_ms = 25;
+@@ -912,12 +918,53 @@ static ssize_t cyan_skillfish_get_gpu_metrics(struct smu_context *smu,
+ 	return sizeof(struct gpu_metrics_v2_2);
+ }
+ 
++static int cyan_skillfish_od_set_vid(struct smu_context *smu, uint32_t vddc)
++{
++	uint32_t vid;
++	int ret;
++
++	if (vddc == CYAN_SKILLFISH_VDDC_MAGIC) {
++		ret = smu_cmn_send_smc_msg(smu, SMU_MSG_UnforceGfxVid, NULL);
++		if (ret)
++			dev_err(smu->adev->dev, "Unforce vddc failed!\n");
++		else
++			cyan_skillfish_committed.valid = false;
++		return ret;
++	}
++
++	/*
++	 * PMFW accepts SVI2 VID code, convert voltage to VID:
++	 * vid = (uint32_t)((1.55 - voltage) * 160.0 + 0.00001)
++	 */
++	vid = (1550 - vddc) * 160 / 1000;
++	ret = smu_cmn_send_smc_msg_with_param(smu, SMU_MSG_ForceGfxVid, vid, NULL);
++	if (ret) {
++		dev_err(smu->adev->dev, "Force vddc failed!\n");
++	} else {
++		cyan_skillfish_committed.vddc = vddc;
++		cyan_skillfish_committed.valid = true;
++	}
++	return ret;
++}
++
++static int cyan_skillfish_od_set_sclk(struct smu_context *smu, uint32_t sclk)
++{
++	int ret;
++
++	ret = smu_cmn_send_smc_msg_with_param(smu, SMU_MSG_RequestGfxclk,
++					      sclk, NULL);
++	if (ret)
++		dev_err(smu->adev->dev, "Set sclk failed!\n");
++	else
++		cyan_skillfish_committed.sclk = sclk;
++	return ret;
++}
++
+ static int cyan_skillfish_od_edit_dpm_table(struct smu_context *smu,
+ 					enum PP_OD_DPM_TABLE_COMMAND type,
+ 					long input[], uint32_t size)
+ {
+ 	int ret = 0;
+-	uint32_t vid;
+ 
+ 	switch (type) {
+ 	case PP_OD_EDIT_VDDC_CURVE:
+@@ -975,29 +1022,44 @@ static int cyan_skillfish_od_edit_dpm_table(struct smu_context *smu,
+ 			return -EINVAL;
+ 		}
+ 
+-		ret = smu_cmn_send_smc_msg_with_param(smu, SMU_MSG_RequestGfxclk,
+-					cyan_skillfish_user_settings.sclk, NULL);
+-		if (ret) {
+-			dev_err(smu->adev->dev, "Set sclk failed!\n");
+-			return ret;
+-		}
++		{
++			uint32_t target_sclk = cyan_skillfish_user_settings.sclk;
++			uint32_t target_vddc = cyan_skillfish_user_settings.vddc;
++			bool vid_first;
+ 
+-		if (cyan_skillfish_user_settings.vddc == CYAN_SKILLFISH_VDDC_MAGIC) {
+-			ret = smu_cmn_send_smc_msg(smu, SMU_MSG_UnforceGfxVid, NULL);
+-			if (ret) {
+-				dev_err(smu->adev->dev, "Unforce vddc failed!\n");
+-				return ret;
+-			}
+-		} else {
+ 			/*
+-			 * PMFW accepts SVI2 VID code, convert voltage to VID:
+-			 * vid = (uint32_t)((1.55 - voltage) * 160.0 + 0.00001)
++			 * Keep the intermediate state on max(old_vddc, target_vddc):
++			 * raise voltage before changing clock; lower clock before
++			 * lowering voltage or unforcing VID (except when restoring
++			 * defaults from a clock below sclk_default, where unforcing
++			 * VID first releases a low forced voltage before raising sclk).
++			 * Before any forced VID is active (boot, unforce, resume/reset),
++			 * PMFW is on auto-VID: keep stock clock-first within the stock
++			 * <=2000 MHz range so a low forced VID never lands on an
++			 * auto-boosted clock, and raise VID first above 2000 MHz.
+ 			 */
+-			vid = (1550 - cyan_skillfish_user_settings.vddc) * 160 / 1000;
+-			ret = smu_cmn_send_smc_msg_with_param(smu, SMU_MSG_ForceGfxVid, vid, NULL);
+-			if (ret) {
+-				dev_err(smu->adev->dev, "Force vddc failed!\n");
+-				return ret;
++			if (target_vddc == CYAN_SKILLFISH_VDDC_MAGIC)
++				vid_first = cyan_skillfish_committed.valid &&
++					    target_sclk > cyan_skillfish_committed.sclk;
++			else if (cyan_skillfish_committed.valid)
++				vid_first = target_vddc > cyan_skillfish_committed.vddc;
++			else
++				vid_first = target_sclk > 2000;
++
++			if (vid_first) {
++				ret = cyan_skillfish_od_set_vid(smu, target_vddc);
++				if (ret)
++					return ret;
++				ret = cyan_skillfish_od_set_sclk(smu, target_sclk);
++				if (ret)
++					return ret;
++			} else {
++				ret = cyan_skillfish_od_set_sclk(smu, target_sclk);
++				if (ret)
++					return ret;
++				ret = cyan_skillfish_od_set_vid(smu, target_vddc);
++				if (ret)
++					return ret;
+ 			}
+ 		}
+ 
+@@ -1050,6 +1112,12 @@ cyan_skillfish_get_enabled_mask(struct smu_context *smu,
+ 	return 0;
+ }
+ 
++static int cyan_skillfish_set_driver_table_location(struct smu_context *smu)
++{
++	cyan_skillfish_committed.valid = false;
++	return smu_v11_0_set_driver_table_location(smu);
++}
++
+ static const struct pptable_funcs cyan_skillfish_ppt_funcs = {
+ 
+ 	.check_fw_status = smu_v11_0_check_fw_status,
+@@ -1067,7 +1135,7 @@ static const struct pptable_funcs cyan_skillfish_ppt_funcs = {
+ 	.get_dpm_ultimate_freq = cyan_skillfish_get_dpm_ultimate_freq,
+ 	.register_irq_handler = smu_v11_0_register_irq_handler,
+ 	.notify_memory_pool_location = smu_v11_0_notify_memory_pool_location,
+-	.set_driver_table_location = smu_v11_0_set_driver_table_location,
++	.set_driver_table_location = cyan_skillfish_set_driver_table_location,
+ 	.interrupt_work = smu_v11_0_interrupt_work,
+ };
+ 

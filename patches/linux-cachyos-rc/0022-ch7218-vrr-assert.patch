@@ -28,7 +28,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/am
 index b4298cfcf2ca..3c5fbe1c8515 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-@@ -262,6 +262,7 @@ extern int amdgpu_vcnfw_log;
+@@ -261,6 +261,7 @@ extern int amdgpu_vcnfw_log;
  extern int amdgpu_sg_display;
  extern int amdgpu_bc250_hdmi21;
  extern int amdgpu_bc250_ch7218_quirk;
@@ -40,7 +40,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgp
 index 94183aea0503..c972d0a9dd3e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -244,6 +244,7 @@ int amdgpu_vcnfw_log;
+@@ -243,6 +243,7 @@ int amdgpu_vcnfw_log;
  int amdgpu_sg_display = -1; /* auto */
  int amdgpu_bc250_hdmi21 = 1;
  int amdgpu_bc250_ch7218_quirk;
@@ -48,7 +48,7 @@ index 94183aea0503..c972d0a9dd3e 100644
  int amdgpu_bc250_pcon_force_dsc;
  int amdgpu_user_partt_mode = AMDGPU_AUTO_COMPUTE_PARTITION_MODE;
  int amdgpu_umsch_mm;
-@@ -1060,6 +1061,27 @@ module_param_named(bc250_hdmi21, amdgpu_bc250_hdmi21, int, 0444);
+@@ -1048,6 +1049,27 @@ module_param_named(bc250_hdmi21, amdgpu_bc250_hdmi21, int, 0444);
  MODULE_PARM_DESC(bc250_ch7218_quirk, "BC-250: opt-in CH7218 DP-to-HDMI 2.1 adapter quirk (0 = disabled (default), 1 = enabled)");
  module_param_named(bc250_ch7218_quirk, amdgpu_bc250_ch7218_quirk, int, 0444);
  

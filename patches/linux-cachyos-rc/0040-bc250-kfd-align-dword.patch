@@ -130,16 +130,17 @@ diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -420,6 +420,8 @@
+@@ -420,6 +420,9 @@
  	 * entity run in order. What AMDGPU_VM_OP_BC250_FLUSH waits for. Only
  	 * changes under the root PD reservation. */
  	struct dma_fence	*bc250_last_pt[2];
 +	/* BC-250: the reserved GFX-hub VMID AMDGPU_VM_OP_BC250_ALIGN set to DWORD, 0 for none */
 +	unsigned int		bc250_align_vmid;
++	struct mutex		bc250_align_lock;
  
  	/* Memory partition number, -1 means any partition */
  	int8_t			mem_id;
-@@ -433,6 +435,8 @@
+@@ -433,6 +436,8 @@
  	struct amdgpu_kq_vmid_mgr		id_mgr[AMDGPU_MAX_VMHUBS];
  	unsigned int				first_kfd_vmid;
  	bool					concurrent_flush;
@@ -148,7 +149,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
  
  	uint64_t				max_pfn;
  	uint32_t				max_level;
-@@ -678,4 +682,6 @@
+@@ -652,4 +657,6 @@
  #define amdgpu_vm_bo_va_for_each_invalid_mapping(bo_va, mapping) \
  		list_for_each_entry(mapping, &(bo_va)->invalids, list)
  
@@ -158,7 +159,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1257,6 +1257,47 @@
+@@ -1279,6 +1279,53 @@
   *
   * Returns 0 or a negative errno (see the uapi).
   */
@@ -179,18 +180,24 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +	if (flags & AMDGPU_VM_BC250_ALIGN_PROBE)
 +		return amdgpu_bc250_gfx_vmid_align(adev, 0, false);
 +
++	mutex_lock(&vm->bc250_align_lock);
 +	mutex_lock(&id_mgr->lock);
 +	if (vm->reserved_vmid[AMDGPU_GFXHUB(0)])
 +		vmid = vm->reserved_vmid[AMDGPU_GFXHUB(0)] - id_mgr->ids;
 +	mutex_unlock(&id_mgr->lock);
-+	if (!vmid)
++	if (!vmid) {
++		mutex_unlock(&vm->bc250_align_lock);
 +		return -EINVAL;
++	}
 +
 +	r = amdgpu_bc250_gfx_vmid_align(adev, vmid, flags & AMDGPU_VM_BC250_ALIGN_DWORD);
-+	if (r)
++	if (r) {
++		mutex_unlock(&vm->bc250_align_lock);
 +		return r;
++	}
 +	vm->bc250_align_vmid = (flags & AMDGPU_VM_BC250_ALIGN_DWORD) ? vmid : 0;
 +	*out = vmid;
++	mutex_unlock(&vm->bc250_align_lock);
 +	return 0;
 +}
 +
@@ -206,7 +213,15 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  			  u32 flags, u64 *out)
  {
-@@ -3371,6 +3412,7 @@
+@@ -3194,6 +3241,7 @@
+ 	vm->generation = amdgpu_vm_generation(adev, NULL);
+ 
+ 	mutex_init(&vm->eviction_lock);
++	mutex_init(&vm->bc250_align_lock);
+ 	vm->evicting = false;
+ 	vm->tlb_fence_context = dma_fence_context_alloc(1);
+ 
+@@ -3433,9 +3481,11 @@
  
  	dma_fence_put(vm->last_update);
  
@@ -214,7 +229,11 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	for (i = 0; i < AMDGPU_MAX_VMHUBS; i++) {
  		amdgpu_vmid_free_reserved(adev, vm, i);
  	}
-@@ -3473,6 +3515,13 @@
++	mutex_destroy(&vm->bc250_align_lock);
+ 
+ 	ttm_lru_bulk_move_fini(&adev->mman.bdev, &vm->lru_bulk_move);
+ 
+@@ -3535,6 +3585,13 @@
  		args->out.flags = out;
  		return r;
  	}
@@ -228,14 +247,17 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	/* No valid flags defined yet */
  	if (args->in.flags)
-@@ -3483,6 +3532,7 @@
+@@ -3545,7 +3602,10 @@
  		/* We only have requirement to reserve vmid from gfxhub */
  		return amdgpu_vmid_alloc_reserved(adev, vm, AMDGPU_GFXHUB(0));
  	case AMDGPU_VM_OP_UNRESERVE_VMID:
++		mutex_lock(&vm->bc250_align_lock);
 +		amdgpu_vm_bc250_align_drop(adev, vm);
  		amdgpu_vmid_free_reserved(adev, vm, AMDGPU_GFXHUB(0));
++		mutex_unlock(&vm->bc250_align_lock);
  		break;
  	default:
+ 		return -EINVAL;
 diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 --- a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c

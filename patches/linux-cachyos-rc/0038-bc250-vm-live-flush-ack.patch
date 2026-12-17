@@ -49,7 +49,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 index 7f163d636..be550a444 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1219,14 +1219,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
+@@ -1241,14 +1241,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
  		 "BC-250: AMDGPU_VM_OP_BC250_FLUSH (0 = refused, 1 = invalidate, 2 = invalidate and credit the VMIDs' flush state (default))");
  
  /* calls, calls that waited for updates in flight, timeouts, calls that credited */
@@ -80,7 +80,7 @@ index 7f163d636..be550a444 100644
  
  /**
   * amdgpu_vm_bc250_flush - make a VM's page-table updates visible to its running work
-@@ -1283,7 +1293,19 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1305,7 +1315,19 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		return r;
  	deps[0] = dma_fence_get(vm->bc250_last_pt[0]);
  	deps[1] = dma_fence_get(vm->bc250_last_pt[1]);
@@ -91,17 +91,17 @@ index 7f163d636..be550a444 100644
 +	/*
 +	 * The sequence is read with the fences, under the root reservation that
 +	 * every locked page-table update holds: each update it counts is one of
-+	 * the fences waited for below. A page-directory update (moved page
-+	 * tables) counts once, when it is submitted, so a sequence read after
-+	 * the waits could take in one submitted meanwhile and credit it before
-+	 * its PDEs are written. Read here, a later update only means less
++	 * the fences waited for below. Since 7.4-rc7 the sequence comes from a
++	 * fence chain and only moves when a flush's update has finished, so an
++	 * update still in flight here is waited for but not credited: the next
++	 * job flushes for it itself. Read here, a later update only means less
 +	 * credit.
 +	 */
 +	seq = amdgpu_vm_tlb_seq(vm);
  	amdgpu_bo_unreserve(vm->root.bo);
  
  	for (i = 0; i < ARRAY_SIZE(deps); i++) {
-@@ -1308,14 +1330,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1330,14 +1352,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		}
  	}
  
@@ -116,7 +116,7 @@ index 7f163d636..be550a444 100644
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
  		struct amdgpu_kq_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
  
-@@ -1334,14 +1348,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1356,14 +1370,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	amdgpu_gfx_off_ctrl(adev, false);
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS)
  		for_each_set_bit(vmid, &vmids[hub], AMDGPU_NUM_VMID)

@@ -30,10 +30,9 @@ the split ends that hit a huge PDE (each a hole without the fix), and
 bc250_kept_rewrites the ones written again.
 ---
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 674b388..2adf940 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -2409,6 +2409,108 @@ module_param_named(bc250_prt_remainder, amdgpu_bc250_prt_remainder, bool, 0444);
+@@ -2418,6 +2418,106 @@
  MODULE_PARM_DESC(bc250_prt_remainder,
  		 "Clipped mappings keep their remainders' PTEs in the same GEM_VA (read-only marker, Y)");
  
@@ -127,8 +126,6 @@ index 674b388..2adf940 100644
 +{
 +	int r;
 +
-+	if (!amdgpu_vm_pt_block_missing(ctx->adev, ctx->vm, start))
-+		return;
 +	WRITE_ONCE(amdgpu_bc250_kept_huge, amdgpu_bc250_kept_huge + 1);
 +	if (!amdgpu_bc250_prt_remainder_huge)
 +		return;
@@ -142,35 +139,59 @@ index 674b388..2adf940 100644
  /**
   * amdgpu_vm_bo_clear_mappings - remove all mappings in a specific range
   *
-@@ -2427,7 +2529,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2436,7 +2536,8 @@
  	struct amdgpu_bo_va_mapping *before, *after, *tmp, *next;
  	struct amdgpu_bo_va *bo_va;
  	LIST_HEAD(removed);
 -	uint64_t eaddr;
-+	uint64_t eaddr, win;
++	uint64_t eaddr, before_win = 0, after_win = 0;
++	bool before_huge = false, after_huge = false;
  	int r;
  
  	r = amdgpu_vm_verify_parameters(ctx->adev, NULL, saddr, 0, size);
-@@ -2511,6 +2613,11 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2512,6 +2613,24 @@
+ 		trace_amdgpu_vm_bo_unmap(NULL, tmp);
+ 	}
+ 
++	/*
++	 * Check both split ends before rewriting either one: rewriting before
++	 * allocates the page table block for the 2 MiB window, which would hide
++	 * after from amdgpu_vm_pt_block_missing() when both lie in the same PDE.
++	 */
++	if (!list_empty(&before->list)) {
++		before_win = ALIGN_DOWN(saddr, AMDGPU_VM_PTE_COUNT(ctx->adev));
++		if (before_win != saddr && before->start <= before_win)
++			before_huge = amdgpu_vm_pt_block_missing(ctx->adev, ctx->vm,
++								 before_win);
++	}
++	if (!list_empty(&after->list)) {
++		after_win = ALIGN(eaddr + 1, AMDGPU_VM_PTE_COUNT(ctx->adev));
++		if (after_win != eaddr + 1 && after->last >= after_win - 1)
++			after_huge = amdgpu_vm_pt_block_missing(ctx->adev, ctx->vm,
++								eaddr + 1);
++	}
++
+ 	/* Insert partial mapping before the range */
+ 	if (!list_empty(&before->list)) {
+ 		struct amdgpu_bo *bo = before->bo_va->base.bo;
+@@ -2520,6 +2639,10 @@
  		if (before->flags & AMDGPU_VM_PAGE_PRT)
  			amdgpu_vm_prt_get(ctx->adev);
  
 +		/* The part of the split 2 MiB window before the range. */
-+		win = ALIGN_DOWN(saddr, AMDGPU_VM_PTE_COUNT(ctx->adev));
-+		if (win != saddr && before->start <= win)
-+			amdgpu_vm_bc250_kept(ctx, before, win, saddr - 1);
++		if (before_huge)
++			amdgpu_vm_bc250_kept(ctx, before, before_win, saddr - 1);
 +
  		if (amdgpu_vm_is_bo_always_valid(ctx->vm, bo) &&
  		    !before->bo_va->base.moved)
  			amdgpu_vm_bo_needs_update(&before->bo_va->base);
-@@ -2526,6 +2633,11 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2535,6 +2658,10 @@
  		if (after->flags & AMDGPU_VM_PAGE_PRT)
  			amdgpu_vm_prt_get(ctx->adev);
  
 +		/* The part of the split 2 MiB window after the range. */
-+		win = ALIGN(eaddr + 1, AMDGPU_VM_PTE_COUNT(ctx->adev));
-+		if (win != eaddr + 1 && after->last >= win - 1)
-+			amdgpu_vm_bc250_kept(ctx, after, eaddr + 1, win - 1);
++		if (after_huge)
++			amdgpu_vm_bc250_kept(ctx, after, eaddr + 1, after_win - 1);
 +
  		if (amdgpu_vm_is_bo_always_valid(ctx->vm, bo) &&
  		    !after->bo_va->base.moved)
@@ -179,7 +200,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
 index 891b5af..024e8f9 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -673,6 +673,8 @@ void amdgpu_debugfs_vm_bo_info(struct amdgpu_vm *vm, struct seq_file *m);
+@@ -592,6 +592,8 @@ void amdgpu_debugfs_vm_bo_info(struct amdgpu_vm *vm, struct seq_file *m);
  #endif
  
  int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
@@ -192,7 +213,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c b/drivers/gpu/drm/amd/amd
 index cef4171..e0a220c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
-@@ -194,6 +194,29 @@ static bool amdgpu_vm_pt_descendant(struct amdgpu_device *adev,
+@@ -195,6 +195,29 @@ static bool amdgpu_vm_pt_descendant(struct amdgpu_device *adev,
  	return true;
  }
  

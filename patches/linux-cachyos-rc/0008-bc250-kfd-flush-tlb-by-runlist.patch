@@ -54,7 +54,7 @@ diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c b/drivers/gpu
 index ce67e56efa8c..324dda5a56d3 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c
-@@ -4257,3 +4257,62 @@ int dqm_debugfs_hang_hws(struct device_queue_manager *dqm)
+@@ -4258,3 +4258,62 @@ int dqm_debugfs_hang_hws(struct device_queue_manager *dqm)
  }
  
  #endif
@@ -145,7 +145,7 @@ index ed5e3318877b..6a19f46a878d 100644
  #include "kfd_migrate.h"
  #include "kfd_smi_events.h"
  
-@@ -1486,6 +1487,8 @@ svm_range_unmap_from_gpus(struct svm_range *prange, unsigned long start,
+@@ -1540,6 +1541,8 @@ svm_range_unmap_from_gpus(struct svm_range *prange, unsigned long start,
  				break;
  		}
  		kfd_flush_tlb(pdd);
@@ -154,7 +154,7 @@ index ed5e3318877b..6a19f46a878d 100644
  	}
  
  	return r;
-@@ -1635,6 +1638,8 @@ svm_range_map_to_gpus(struct svm_range *prange, unsigned long offset,
+@@ -1689,6 +1692,8 @@ svm_range_map_to_gpus(struct svm_range *prange, unsigned long offset,
  		}
  
  		kfd_flush_tlb(pdd);

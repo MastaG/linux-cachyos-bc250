@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Fri, 11 Dec 2026 21:00:00 +0100
+Subject: [PATCH] mm: let amdgpu zap special VMA ranges with one TLB flush
+
+Symptom: KytyPS5-Native places each piece of guest memory with three
+syscalls on a GEM object (mmap of the whole object, mremap of the piece to
+its address, munmap of the rest). Measured on the BC-250 in PPSA38500: 152.8
+us of syscall time per map (88.5 CPU, 64 GPU), about 9 TLB shootdowns per
+map, about 21,450 VMAs, about 200k CPU faults per 3 minutes, at about 200
+maps/s standing and 900 maps/s driving.
+
+Cause: there is no way for a driver to change many ranges of a mapping it
+owns with one TLB flush. The only exported zap for a VM_PFNMAP/VM_MIXEDMAP
+VMA, zap_special_vma_range(), gathers and flushes on every call;
+tlb_gather_mmu() and tlb_finish_mmu() are not exported; and a module
+cannot even size a struct mmu_gather on x86, because asm/tlb.h needs
+flush_tlb_mm_range(), which asm/tlbflush.h hides from modules.
+
+Change: three functions, exported only to amdgpu with
+EXPORT_SYMBOL_FOR_MODULES(..., "amdgpu"):
+ - zap_special_vma_range_batched(tlb, vma, address, size): the checks of
+   zap_special_vma_range() (range inside the VMA, VM_PFNMAP or
+   VM_MIXEDMAP), and not hugetlb, then zap_vma_range_batched() into the
+   caller's gather. The caller holds the mmap lock (read is enough) for the
+   whole gather and keeps what the entries pointed to until it has ended.
+ - tlb_gather_mmu_alloc(mm, gfp): allocate a gather and start it;
+ - tlb_finish_mmu_free(tlb): end it (tlb_finish_mmu(), the one flush) and
+   free it.
+Existing callers and behaviour are unchanged; only Module.symvers grows.
+Used by the next patch (0044, BC-250 amdgpu window map).
+
+Measurement: compile-checked only (clang 21.1.8 with the box's config
+minus LTO and Rust, W=1, no warnings); vmlinux and amdgpu.ko link
+against these exports. The mechanism (zaps gathered into one mmu_gather,
+PTEs written with apply_to_page_range()) was measured with the
+out-of-tree prototype bc250-ammwin on the BC-250 (results-20261211): with
+one shootdown per batch of 32 pieces, 0.86 us per unmap and 1.0 us per map.
+With this patch: the BC-250 runs kernel 7.3.8-1.490-cachyos-bc250-winmap
+(this patch and 0044); 0044's window map, the only user of these exports,
+passed winmap-test (80/80, -b 81/81, -G 90/90) and PPSA38500 runs with Kyty's
+window map on (numbers in 0044). The exports were not measured alone.
+
+Not covered: this changes vmlinux, so it needs the whole kernel package
+installed; an amdgpu.ko with 0044 does not load on a kernel without it
+(unknown symbols). Not tried on other architectures: on arm64 a caller
+would have to flush before writing new entries over zapped ones
+(break-before-make); 0044 refuses to run there.
+7.4 port: the hugetlb test is vma_is_hugetlb() (is_vm_hugetlb_page() is gone); otherwise as on 7.3. Compile-tested on 7.4-rc5 only.
+
+---
+ include/linux/mm.h       |  3 +++
+ include/linux/mm_types.h |  2 ++
+ mm/memory.c              | 34 ++++++++++++++++++++++++++++++++++
+ mm/mmu_gather.c          | 38 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 77 insertions(+)
+
+diff --git a/include/linux/mm.h b/include/linux/mm.h
+index 040cff643..e17671223 100644
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -3436,6 +3436,9 @@ struct page *vm_normal_page_pud(struct vm_area_struct *vma, unsigned long addr,
+ 
+ void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
+ 		  unsigned long size);
++void zap_special_vma_range_batched(struct mmu_gather *tlb,
++		struct vm_area_struct *vma, unsigned long address,
++		unsigned long size);
+ void zap_vma_range(struct vm_area_struct *vma, unsigned long address,
+ 			   unsigned long size);
+ /**
+diff --git a/include/linux/mm_types.h b/include/linux/mm_types.h
+index 1ed35d258..0d7680330 100644
+--- a/include/linux/mm_types.h
++++ b/include/linux/mm_types.h
+@@ -1692,6 +1692,8 @@ extern void tlb_gather_mmu(struct mmu_gather *tlb, struct mm_struct *mm);
+ extern void tlb_gather_mmu_fullmm(struct mmu_gather *tlb, struct mm_struct *mm);
+ void tlb_gather_mmu_vma(struct mmu_gather *tlb, struct vm_area_struct *vma);
+ extern void tlb_finish_mmu(struct mmu_gather *tlb);
++struct mmu_gather *tlb_gather_mmu_alloc(struct mm_struct *mm, gfp_t gfp);
++void tlb_finish_mmu_free(struct mmu_gather *tlb);
+ 
+ struct vm_fault;
+ 
+diff --git a/mm/memory.c b/mm/memory.c
+index 05d350efc..8911fff66 100644
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -2383,6 +2383,40 @@ void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
+ }
+ EXPORT_SYMBOL_GPL(zap_special_vma_range);
+ 
++/**
++ * zap_special_vma_range_batched - zap a special vma range into the caller's
++ *				   mmu_gather
++ * @tlb: the caller's mmu_gather, from tlb_gather_mmu() or
++ *	 tlb_gather_mmu_alloc() on @vma->vm_mm
++ * @vma: the VM_PFNMAP or VM_MIXEDMAP vma covering the range
++ * @address: starting address of the range to zap
++ * @size: number of bytes to zap
++ *
++ * As zap_special_vma_range(), but the TLB flush is left to the caller's
++ * tlb_finish_mmu() (or tlb_finish_mmu_free()): a driver that changes many
++ * ranges of one vma it owns pays one flush for all of them instead of one per
++ * range. The caller holds the mmap lock (read is enough) from the start of
++ * the gather to its end, and must not free or reuse what the zapped entries
++ * pointed to before the end has returned.
++ *
++ * This function does nothing when the provided address range is empty, not
++ * fully contained in @vma, or when @vma is neither VM_PFNMAP nor VM_MIXEDMAP,
++ * or is hugetlb (zap_vma_range_batched() would flush @tlb for those).
++ */
++void zap_special_vma_range_batched(struct mmu_gather *tlb,
++		struct vm_area_struct *vma, unsigned long address,
++		unsigned long size)
++{
++	if (!size || address + size < address ||
++	    !range_in_vma(vma, address, address + size) ||
++	    !(vma->vm_flags & (VM_PFNMAP | VM_MIXEDMAP)) ||
++	    vma_is_hugetlb(vma))
++		return;
++
++	zap_vma_range_batched(tlb, vma, address, size, NULL);
++}
++EXPORT_SYMBOL_FOR_MODULES(zap_special_vma_range_batched, "amdgpu");
++
+ static pmd_t *walk_to_pmd(struct mm_struct *mm, unsigned long addr)
+ {
+ 	pgd_t *pgd;
+diff --git a/mm/mmu_gather.c b/mm/mmu_gather.c
+index fc547be33..670a5b990 100644
+--- a/mm/mmu_gather.c
++++ b/mm/mmu_gather.c
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/export.h>
+ #include <linux/gfp.h>
++#include <linux/slab.h>
+ #include <linux/highmem.h>
+ #include <linux/kernel.h>
+ #include <linux/mmdebug.h>
+@@ -535,3 +537,39 @@ void tlb_finish_mmu(struct mmu_gather *tlb)
+ #endif
+ 	dec_tlb_flush_pending(tlb->mm);
+ }
++
++/**
++ * tlb_gather_mmu_alloc - allocate and initialize an mmu_gather
++ * @mm: the mm_struct of the target address space
++ * @gfp: allocation flags
++ *
++ * For modules, which cannot see struct mmu_gather (x86 keeps its TLB flush
++ * internals from them) and so cannot put one on their stack. The gather is
++ * used with zap_special_vma_range_batched() and ended, with its one TLB
++ * flush, by tlb_finish_mmu_free(). The caller holds the mmap lock from here
++ * to tlb_finish_mmu_free().
++ *
++ * Return: the gather, or NULL if it could not be allocated.
++ */
++struct mmu_gather *tlb_gather_mmu_alloc(struct mm_struct *mm, gfp_t gfp)
++{
++	struct mmu_gather *tlb = kmalloc_obj(*tlb, gfp);
++
++	if (tlb)
++		tlb_gather_mmu(tlb, mm);
++	return tlb;
++}
++EXPORT_SYMBOL_FOR_MODULES(tlb_gather_mmu_alloc, "amdgpu");
++
++/**
++ * tlb_finish_mmu_free - finish and free a gather from tlb_gather_mmu_alloc()
++ * @tlb: the gather
++ *
++ * Flushes the TLB entries gathered (tlb_finish_mmu()) and frees @tlb.
++ */
++void tlb_finish_mmu_free(struct mmu_gather *tlb)
++{
++	tlb_finish_mmu(tlb);
++	kfree(tlb);
++}
++EXPORT_SYMBOL_FOR_MODULES(tlb_finish_mmu_free, "amdgpu");
+-- 
+2.52.0
+
