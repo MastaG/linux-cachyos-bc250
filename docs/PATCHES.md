@@ -1470,7 +1470,7 @@ With the switch on:
 - layout transitions never touch these images' metadata;
 - `ac_surface`'s debug assert that NAVI10/GFX1013 L2 supports only independent 128B blocks lets this modifier through: the PS5 title's colour block wrote the DCC on the same chip, and only the texture unit reads it.
 
-Checked here: applies on top of `0001`-`0007` against Mesa 26.3.2; the driver builds; a test on Mesa's amdgpu drm-shim (no GPU, test-only GFX1013 device entry) passes 19 checks: unset, nothing is listed and the first `UNDEFINED` barrier clears the DCC as stock RADV does; set, the modifier is listed read-only with `DISJOINT`, a two-allocation import is sized, bound, viewed and destroyed, bad offsets and short memory are refused, and the barrier leaves the DCC alone; addrlib on a 16-pipe GFX10.1 model gives 3840x2160 2_10_10_10 pixels of `0x1fe0000` bytes (GT7's buffer spacing) and DCC of `0x28000` bytes at a 4 KiB-aligned offset (inside GT7's `0x30000` spacing). Not checked: a run on a BC-250, the box's `GB_ADDR_CONFIG`, whether the texture unit decodes 64-byte blocks correctly on GFX1013 (Kyty's in-frame copy already reads GT7's DCC that way), lib32 and mesa-git builds.
+Checked here: applies on top of `0001`-`0007` against Mesa 26.3.2; the driver builds; a test on Mesa's amdgpu drm-shim (no GPU, test-only GFX1013 device entry) passes 19 checks: unset, nothing is listed and the first `UNDEFINED` barrier clears the DCC as stock RADV does; set, the modifier is listed read-only with `DISJOINT`, a two-allocation import is sized, bound, viewed and destroyed, bad offsets and short memory are refused, and the barrier leaves the DCC alone; addrlib on a 16-pipe GFX10.1 model gives 3840x2160 2_10_10_10 pixels of `0x1fe0000` bytes (GT7's buffer spacing) and DCC of `0x28000` bytes at a 4 KiB-aligned offset (inside GT7's `0x30000` spacing). On a BC-250 (16 pipes, `GB_ADDR_CONFIG 0x00100044`), with this driver loaded for Kyty only: the same test passes on the GPU, and in KytyPS5-Native GT7's DCC display buffers read through the import match Kyty's plain copy bit for bit (8 of 8 comparisons, 2 runs; the same memory read without DCC differs in ~60,000 pixels), so the texture unit decodes these 64-byte blocks on GFX1013. Showing frames from the import instead of the copy cuts Kyty's presentation work by about 0.65 ms of GPU time per frame (2 runs each). The `mesa-git` copy is rebased onto Mesa main `c3f9abcb910`: it applies with no offset or fuzz after the mesa-git `0001`-`0007`, the driver builds, and the drm-shim test gives the same results. Not checked: lib32 builds; titles other than GT7 (Ghost of Yotei's buffers have not been tried).
 
 ## Patched stable CachyOS lib32-mesa
 
@@ -1492,7 +1492,7 @@ mesa-git
 lib32-mesa-git
 ```
 
-The Git variant carries a separately rebased copy of `0001`-`0007` (`0008` is stable-only for now):
+The Git variant carries a separately rebased copy of `0001`-`0008`:
 
 ```text
 patches/mesa-git/0001-gfx1013-compute-queue-fix.patch
@@ -1502,6 +1502,7 @@ patches/mesa-git/0004-bc250-fsr4-combined-unroll.patch
 patches/mesa-git/0005-bc250-fsr4-imageprep-texture.patch
 patches/mesa-git/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa-git/0007-bc250-fsr4-production-defaults.patch
+patches/mesa-git/0008-bc250-kyty-dcc-import.patch
 ```
 
 The same runtime gating as stable Mesa applies: `0001` and the FSR4 patches `0003`-`0007` are on by default, and DirectMesh is on by default with a BC-250 (`RADV_DIRECTMESH=0` turns it off).

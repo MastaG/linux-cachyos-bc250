@@ -1,0 +1,442 @@
+From aefe8ee291014627209b6380d74aebcbdb250d59 Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Thu, 17 Dec 2026 01:40:25 +0200
+Subject: [PATCH] radv,ac: BC-250 Kyty import of a PS5 title's DCC display
+ buffer (opt-in)
+
+Symptom: KytyPS5-Native presents PS5 titles that draw their display buffers with
+DCC (GT7, Ghost of Yotei) through a plain (uncompressed) copy made by an extra
+GPU pass in the title's frame, because RADV cannot import the buffer as a
+DCC image.
+
+Cause: the PS5 keeps a display buffer's DCC metadata in its own allocation
+(GT7: pixels at 0x200a00000 + n*0x1fe0000, metadata at 0x1200000000 +
+n*0x30000). RADV requires the DCC plane of a modifier image right after the
+pixels in the same memory, refuses DISJOINT for modifiers, and offers no GFX10
+modifier with the PS5's DCC settings (DCC_CONTROL 0x80208: 64B max compressed
+block, independent 64B blocks, pipe-aligned). An UNDEFINED transition would
+also overwrite the title's live metadata with clear codes.
+
+Change, all behind RADV_BC250_KYTY_DCC_IMPORT=1 (read once at device creation,
+GFX1013 only; unset means the driver is unchanged):
+- the modifier 0x020000000091bb02 (GFX10 64K_R_X, DCC, 64B, independent 64B,
+  pipe-aligned, constant encode, PIPE_XOR_BITS from the chip) is listed for
+  32bpp colour formats, with SAMPLED/TRANSFER_SRC/BLIT_SRC and DISJOINT only;
+- such an image created DISJOINT gets a private virtual BO (as sparse images
+  do); memory plane 0 (pixels) is page-mapped at its offset 0 and memory plane 1
+  (DCC) at the surface's meta_offset, each from its own VkDeviceMemory at the
+  page-aligned pPlaneLayouts offset, so the texture descriptor sees the usual
+  "metadata after pixels" layout;
+- metadata transitions are skipped for these images (no DCC init on
+  UNDEFINED; being read-only they need no decompress, FCE or retile);
+- ac_surface's "independent 128B only on NAVI10/GFX1013" assert allows this
+  modifier: the title's colour block wrote it on the same chip and only the
+  texture unit reads it.
+
+Measured: compiles on top of Mesa 26.3.2 + BC-250 0001-0007. addrlib on a
+GFX10.1 16-pipe model (navi10 test device): 3840x2160 2_10_10_10 gives pixels
+0x1fe0000 (GT7's buffer spacing) and DCC 0x28000 bytes, 4 KiB aligned, at
+meta_offset 0x1fe0000; the same size as Kyty's DCC footprint, inside GT7's
+0x30000 spacing.
+
+Built the whole driver (vulkan=amd, no LLVM) and ran a test on Mesa's
+amdgpu drm-shim (no GPU; a navi10 device entry relabelled GFX1013 for the
+test only): switch unset, the modifier is not listed, format queries refuse
+it, and the first UNDEFINED barrier on such an image calls radv_init_dcc ->
+radv_clear_dcc (stock behaviour); switch set, it is listed with 2 planes and
+DISJOINT|SAMPLED|TRANSFER_SRC|BLIT_SRC, write usages are refused, a DISJOINT
+3840x2160 image with plane offsets 0x10000/0x30000 asks for 0x1ff0000 and
+0x58000 bytes (4 KiB aligned), binds from two allocations, reports its plane
+offsets, creates a view and is destroyed; misaligned offsets and a too-small
+plane-1 allocation are refused; the UNDEFINED barrier calls no DCC clear.
+19 checks, 0 failures. drm-shim executes no GPU commands.
+
+Not covered: not run on hardware; no dma-buf import (drm-shim has none); the BC-250's GB_ADDR_CONFIG was not read
+(pipe count taken from the existing 0x...801b02 modifier); whether the texture
+unit decodes 64B blocks correctly on GFX1013 (Mesa says L2 supports only 128B
+there; Kyty's in-frame copy already reads GT7's 64B DCC through the texture
+unit); blocks the colour block encoded against its clear register
+(CLEAR_REG) cannot be decoded, as in today's copy.
+
+mesa-git: rebased onto Mesa main c3f9abcb910 (the base of the mesa-git
+0001-0007 in this repository). Main moved the virtual BO of sparse images
+out of radv_image_create() into radv_image_create_sparse_bo(), called from
+radv_CreateImage(): radv_image_create() keeps the 4 KiB alignment for this
+image, and radv_CreateImage() creates its private virtual BO the same way it
+does for a sparse one. Otherwise unchanged. The drm-shim test gives the same
+results as on 26.3.2 (switch set and unset).
+
+Since the 26.3.2 version: on a BC-250 (16 pipes, GB_ADDR_CONFIG 0x00100044)
+the same test passes on the real GPU, and in Kyty GT7's DCC display buffers
+read through this import match Kyty's plain copy bit for bit (8 of 8
+comparisons, 2 runs), while the same memory read without DCC does not.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/amd/common/ac_surface.c           | 32 ++++++++++++++++-
+ src/amd/common/ac_surface.h           |  2 ++
+ src/amd/vulkan/radv_cmd_buffer.c      |  5 +++
+ src/amd/vulkan/radv_device.c          |  8 ++++-
+ src/amd/vulkan/radv_formats.c         | 29 ++++++++++++++--
+ src/amd/vulkan/radv_image.c           | 50 +++++++++++++++++++++++++--
+ src/amd/vulkan/radv_image.h           | 24 +++++++++++++
+ src/amd/vulkan/radv_physical_device.c |  3 ++
+ src/amd/vulkan/radv_physical_device.h |  3 ++
+ 9 files changed, 149 insertions(+), 7 deletions(-)
+
+diff --git a/src/amd/common/ac_surface.c b/src/amd/common/ac_surface.c
+index 2ba24da..127e8c3 100644
+--- a/src/amd/common/ac_surface.c
++++ b/src/amd/common/ac_surface.c
+@@ -252,6 +252,33 @@ bool ac_modifier_has_dcc(uint64_t modifier)
+    return IS_AMD_FMT_MOD(modifier) && AMD_FMT_MOD_GET(DCC, modifier);
+ }
+ 
++/* BC-250 (GFX1013): the DCC layout PS5 titles draw their display buffers with (DCC_CONTROL
++ * 0x80208: MAX_COMPRESSED 64B, INDEPENDENT_64B, pipe-aligned) as a GFX10 modifier: 64K_R_X, DCC,
++ * constant encode, PIPE_XOR_BITS from the chip. Only RADV offers it, and only with
++ * RADV_BC250_KYTY_DCC_IMPORT=1, for read-only imports by KytyPS5. */
++uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info)
++{
++   const unsigned pipes = G_0098F8_NUM_PIPES(info->gb_addr_config);
++
++   return AMD_FMT_MOD | AMD_FMT_MOD_SET(TILE_VERSION, AMD_FMT_MOD_TILE_VER_GFX10) |
++          AMD_FMT_MOD_SET(TILE, AMD_FMT_MOD_TILE_GFX9_64K_R_X) | AMD_FMT_MOD_SET(DCC, 1) |
++          AMD_FMT_MOD_SET(DCC_CONSTANT_ENCODE, 1) | AMD_FMT_MOD_SET(DCC_PIPE_ALIGN, 1) |
++          AMD_FMT_MOD_SET(DCC_INDEPENDENT_64B, 1) |
++          AMD_FMT_MOD_SET(DCC_MAX_COMPRESSED_BLOCK, AMD_FMT_MOD_DCC_BLOCK_64B) |
++          AMD_FMT_MOD_SET(PIPE_XOR_BITS, MIN2(pipes, 8));
++}
++
++bool ac_modifier_is_bc250_kyty_dcc(uint64_t modifier)
++{
++   return (modifier >> 56) == DRM_FORMAT_MOD_VENDOR_AMD &&
++          AMD_FMT_MOD_GET(TILE_VERSION, modifier) == AMD_FMT_MOD_TILE_VER_GFX10 &&
++          AMD_FMT_MOD_GET(TILE, modifier) == AMD_FMT_MOD_TILE_GFX9_64K_R_X &&
++          AMD_FMT_MOD_GET(DCC, modifier) && !AMD_FMT_MOD_GET(DCC_RETILE, modifier) &&
++          AMD_FMT_MOD_GET(DCC_PIPE_ALIGN, modifier) && AMD_FMT_MOD_GET(DCC_INDEPENDENT_64B, modifier) &&
++          !AMD_FMT_MOD_GET(DCC_INDEPENDENT_128B, modifier) &&
++          AMD_FMT_MOD_GET(DCC_MAX_COMPRESSED_BLOCK, modifier) == AMD_FMT_MOD_DCC_BLOCK_64B;
++}
++
+ bool ac_modifier_has_dcc_retile(uint64_t modifier)
+ {
+    return IS_AMD_FMT_MOD(modifier) && AMD_FMT_MOD_GET(DCC_RETILE, modifier) &&
+@@ -3624,7 +3651,10 @@ static int gfx9_compute_surface(struct ac_addrlib *addrlib, const struct radeon_
+ 
+    /* Validate that DCC is set up correctly. */
+    if (!(surf->flags & RADEON_SURF_Z_OR_SBUFFER) && surf->num_meta_levels) {
+-      assert(is_dcc_supported_by_L2(info, surf));
++      /* The BC-250 Kyty import is read-only: the PS5 title's colour block wrote this DCC on the
++       * same chip, and only the texture unit reads it. Mesa allows only independent 128B blocks
++       * on NAVI10/GFX1013, which is about what Mesa itself may write. */
++      assert(is_dcc_supported_by_L2(info, surf) || ac_modifier_is_bc250_kyty_dcc(surf->modifier));
+       if (AddrSurfInfoIn.flags.color)
+          assert(is_dcc_supported_by_CB(info, surf->u.gfx9.swizzle_mode));
+       if (AddrSurfInfoIn.flags.display && surf->modifier == DRM_FORMAT_MOD_INVALID) {
+diff --git a/src/amd/common/ac_surface.h b/src/amd/common/ac_surface.h
+index 6c94707..b681f34 100644
+--- a/src/amd/common/ac_surface.h
++++ b/src/amd/common/ac_surface.h
+@@ -556,6 +556,8 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
+                                 unsigned *mod_count,
+                                 uint64_t *mods);
+ bool ac_modifier_has_dcc(uint64_t modifier);
++uint64_t ac_bc250_kyty_dcc_modifier(const struct radeon_info *info);
++bool ac_modifier_is_bc250_kyty_dcc(uint64_t modifier);
+ bool ac_modifier_has_dcc_retile(uint64_t modifier);
+ bool ac_modifier_supports_dcc_image_stores(enum amd_gfx_level gfx_level, uint64_t modifier);
+ bool ac_modifier_supports_video(const struct radeon_info *info, uint64_t modifier);
+diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
+index 4f81a40..4bc3860 100644
+--- a/src/amd/vulkan/radv_cmd_buffer.c
++++ b/src/amd/vulkan/radv_cmd_buffer.c
+@@ -17729,6 +17729,11 @@ radv_handle_color_image_transition(struct radv_cmd_buffer *cmd_buffer, struct ra
+    if (!radv_image_has_cmask(image) && !radv_image_has_fmask(image) && !radv_dcc_enabled(image, range->baseMipLevel))
+       return;
+ 
++   /* BC-250 Kyty DCC import: the DCC metadata is the PS5 title's, live. The image is read-only, so
++    * it stays compressed in every layout; an UNDEFINED transition must not write clear codes. */
++   if (image->bc250_kyty_dcc)
++      return;
++
+    if (src_layout == VK_IMAGE_LAYOUT_UNDEFINED || src_layout == VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT) {
+       radv_init_color_image_metadata(cmd_buffer, image, src_layout, dst_layout, src_queue_mask, dst_queue_mask, range);
+       return;
+diff --git a/src/amd/vulkan/radv_device.c b/src/amd/vulkan/radv_device.c
+index c9d122f..34c9224 100644
+--- a/src/amd/vulkan/radv_device.c
++++ b/src/amd/vulkan/radv_device.c
+@@ -2263,7 +2263,13 @@ radv_GetImageMemoryRequirements2(VkDevice _device, const VkImageMemoryRequiremen
+    const VkImagePlaneMemoryRequirementsInfo *plane_info =
+       vk_find_struct_const(pInfo->pNext, IMAGE_PLANE_MEMORY_REQUIREMENTS_INFO);
+ 
+-   if (plane_info) {
++   if (image->bc250_kyty_virtual) {
++      /* BC-250 Kyty DCC import: each memory plane is page-mapped into the image's virtual BO. */
++      const uint32_t plane = plane_info ? MIN2(radv_plane_from_aspect(plane_info->planeAspect), 1) : 0;
++
++      size = image->bc250_kyty_plane_offset[plane] + radv_bc250_kyty_plane_size(image, plane);
++      alignment = 4096;
++   } else if (plane_info) {
+       const uint32_t plane = radv_plane_from_aspect(plane_info->planeAspect);
+ 
+       size = image->planes[plane].surface.total_size;
+diff --git a/src/amd/vulkan/radv_formats.c b/src/amd/vulkan/radv_formats.c
+index 6ac5702..8d55ed8 100644
+--- a/src/amd/vulkan/radv_formats.c
++++ b/src/amd/vulkan/radv_formats.c
+@@ -662,6 +662,15 @@ radv_get_modifier_flags(struct radv_physical_device *pdev, VkFormat format, uint
+    /* Unconditionally disable DISJOINT support for modifiers for now */
+    features &= ~VK_FORMAT_FEATURE_2_DISJOINT_BIT;
+ 
++   /* BC-250 Kyty DCC import: read-only (sample, copy, blit from), DCC in its own memory plane. */
++   if (radv_bc250_is_kyty_dcc_modifier(pdev, modifier)) {
++      if (radv_is_dcc_disabled(pdev))
++         return 0;
++      return (features & (VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
++                          VK_FORMAT_FEATURE_2_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT)) |
++             VK_FORMAT_FEATURE_2_DISJOINT_BIT;
++   }
++
+    /* Unconditionally disable HOST_TRANSFER support for modifiers for now */
+    features &= ~VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT;
+ 
+@@ -692,6 +701,20 @@ radv_get_modifier_flags(struct radv_physical_device *pdev, VkFormat format, uint
+    return features;
+ }
+ 
++/* RADV_BC250_KYTY_DCC_IMPORT: append the PS5 display-buffer DCC modifier for 32bpp colour
++ * formats. `mods` has room for one more entry. */
++static void
++radv_bc250_kyty_append_modifier(const struct radv_physical_device *pdev, VkFormat format, uint64_t *mods,
++                                unsigned *mod_count)
++{
++   if (!pdev->bc250_kyty_dcc_import || vk_format_get_plane_count(format) != 1 ||
++       vk_format_get_blocksizebits(format) != 32 || vk_format_is_compressed(format) ||
++       vk_format_is_depth_or_stencil(format))
++      return;
++
++   mods[(*mod_count)++] = ac_bc250_kyty_dcc_modifier(&pdev->info);
++}
++
+ static void
+ radv_list_drm_format_modifiers(struct radv_physical_device *pdev, VkFormat format,
+                                const VkFormatProperties3 *format_props, VkDrmFormatModifierPropertiesListEXT *mod_list)
+@@ -712,7 +735,7 @@ radv_list_drm_format_modifiers(struct radv_physical_device *pdev, VkFormat forma
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               NULL);
+ 
+-   uint64_t *mods = malloc(mod_count * sizeof(uint64_t));
++   uint64_t *mods = malloc((mod_count + 1) * sizeof(uint64_t));
+    if (!mods) {
+       /* We can't return an error here ... */
+       mod_list->drmFormatModifierCount = 0;
+@@ -720,6 +743,7 @@ radv_list_drm_format_modifiers(struct radv_physical_device *pdev, VkFormat forma
+    }
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               mods);
++   radv_bc250_kyty_append_modifier(pdev, format, mods, &mod_count);
+ 
+    for (unsigned i = 0; i < mod_count; ++i) {
+       VkFormatFeatureFlags2 features = radv_get_modifier_flags(pdev, format, mods[i], format_props);
+@@ -769,7 +793,7 @@ radv_list_drm_format_modifiers_2(struct radv_physical_device *pdev, VkFormat for
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               NULL);
+ 
+-   uint64_t *mods = malloc(mod_count * sizeof(uint64_t));
++   uint64_t *mods = malloc((mod_count + 1) * sizeof(uint64_t));
+    if (!mods) {
+       /* We can't return an error here ... */
+       mod_list->drmFormatModifierCount = 0;
+@@ -777,6 +801,7 @@ radv_list_drm_format_modifiers_2(struct radv_physical_device *pdev, VkFormat for
+    }
+    ac_get_supported_modifiers(&pdev->info, &radv_modifier_options, radv_format_to_pipe_format(format), &mod_count,
+                               mods);
++   radv_bc250_kyty_append_modifier(pdev, format, mods, &mod_count);
+ 
+    for (unsigned i = 0; i < mod_count; ++i) {
+       VkFormatFeatureFlags2 features = radv_get_modifier_flags(pdev, format, mods[i], format_props);
+diff --git a/src/amd/vulkan/radv_image.c b/src/amd/vulkan/radv_image.c
+index cab5904..84090b5 100644
+--- a/src/amd/vulkan/radv_image.c
++++ b/src/amd/vulkan/radv_image.c
+@@ -1315,6 +1315,14 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
+ 
+          offset = mod_info->pPlaneLayouts[plane].offset;
+          stride = mod_info->pPlaneLayouts[plane].rowPitch / image->planes[plane].surface.bpe;
++
++         if (image->bc250_kyty_virtual) {
++            /* The pixels start the private virtual BO; the offset is into plane 0's memory. */
++            if (offset % 4096)
++               return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
++            image->bc250_kyty_plane_offset[0] = offset;
++            offset = 0;
++         }
+       } else {
+          offset = image->disjoint ? 0 : align64(image->size, 1ull << image->planes[plane].surface.alignment_log2);
+          stride = 0; /* 0 means no override */
+@@ -1331,6 +1339,13 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
+             return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
+ 
+          for (unsigned i = 1; i < mem_planes; ++i) {
++            if (image->bc250_kyty_virtual) {
++               /* DCC comes from its own memory, at any page-aligned offset (bound at meta_offset). */
++               if (i != 1 || mod_info->pPlaneLayouts[i].offset % 4096)
++                  return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
++               image->bc250_kyty_plane_offset[1] = mod_info->pPlaneLayouts[i].offset;
++               continue;
++            }
+             if (ac_surface_get_plane_offset(pdev->info.gfx_level, &image->planes[plane].surface, i, 0) !=
+                 mod_info->pPlaneLayouts[i].offset)
+                return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
+@@ -1368,7 +1383,8 @@ radv_destroy_image(struct radv_device *device, const VkAllocationCallbacks *pAll
+    struct radv_physical_device *pdev = radv_device_physical(device);
+    struct radv_instance *instance = radv_physical_device_instance(pdev);
+ 
+-   if ((image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) && image->bindings[0].bo)
++   if (((image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) || image->bc250_kyty_virtual) &&
++       image->bindings[0].bo)
+       radv_bo_destroy(device, &image->vk.base, image->bindings[0].bo);
+ 
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+@@ -1530,6 +1546,10 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+       modifier = explicit_mod->drmFormatModifier;
+    }
+ 
++   image->bc250_kyty_dcc = radv_bc250_is_kyty_dcc_modifier(pdev, modifier);
++   image->bc250_kyty_virtual = image->bc250_kyty_dcc && explicit_mod &&
++                               (image->vk.create_flags & VK_IMAGE_CREATE_2_DISJOINT_BIT_KHR);
++
+    if ((image->vk.external_handle_types & VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID) ||
+        vk_image_is_android_native_buffer_alias(&image->vk)) {
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+@@ -1554,7 +1574,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+       return result;
+    }
+ 
+-   if (image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) {
++   /* BC-250 Kyty DCC import: the DISJOINT image gets a private virtual BO, as a sparse one does. */
++   if ((image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) || image->bc250_kyty_virtual) {
+       image->alignment = MAX2(image->alignment, 4096);
+       image->size = align64(image->size, image->alignment);
+    }
+@@ -1872,7 +1893,7 @@ radv_CreateImage(VkDevice _device, const VkImageCreateInfo *pCreateInfo, const V
+ 
+    struct radv_image *image = radv_image_from_handle(*pImage);
+ 
+-   if (image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) {
++   if ((image->vk.create_flags & VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR) || image->bc250_kyty_virtual) {
+       result = radv_image_create_sparse_bo(device, pCreateInfo, image);
+       if (result != VK_SUCCESS) {
+          radv_destroy_image(device, pAllocator, image);
+@@ -1960,6 +1981,27 @@ radv_BindImageMemory2(VkDevice _device, uint32_t bindInfoCount, const VkBindImag
+ #endif
+       assert(mem);
+ 
++      if (image->bc250_kyty_virtual) {
++         const VkBindImagePlaneMemoryInfo *kyty_plane =
++            vk_find_struct_const(pBindInfos[i].pNext, BIND_IMAGE_PLANE_MEMORY_INFO);
++         const unsigned p = kyty_plane ? radv_plane_from_aspect(kyty_plane->planeAspect) : 0;
++         const uint64_t size = radv_bc250_kyty_plane_size(image, p);
++         const uint64_t bo_offset = offset + image->bc250_kyty_plane_offset[p];
++         VkResult result = VK_SUCCESS;
++
++         if (!kyty_plane || p > 1 || bo_offset % 4096 || (mem->alloc_size && bo_offset + size > mem->alloc_size))
++            result = vk_errorf(device, VK_ERROR_UNKNOWN, "BC-250 Kyty DCC import: bad plane binding.\n");
++         else
++            result = radv_bo_virtual_bind(device, &image->vk.base, image->bindings[0].bo,
++                                          p ? image->planes[0].surface.meta_offset : 0, size, mem->bo, bo_offset);
++         if (result != VK_SUCCESS) {
++            if (status)
++               *status->pResult = result;
++            return result;
++         }
++         continue;
++      }
++
+       const VkBindImagePlaneMemoryInfo *plane_info = NULL;
+       uint32_t bind_idx = 0;
+ 
+@@ -2028,6 +2070,8 @@ radv_GetImageSubresourceLayout2(VkDevice _device, VkImage _image, const VkImageS
+       pLayout->subresourceLayout.arrayPitch = 0;
+       pLayout->subresourceLayout.depthPitch = 0;
+       pLayout->subresourceLayout.size = ac_surface_get_plane_size(surface, mem_plane_id);
++      if (image->bc250_kyty_virtual && mem_plane_id < 2)
++         pLayout->subresourceLayout.offset = image->bc250_kyty_plane_offset[mem_plane_id];
+    } else if (pdev->info.gfx_level >= GFX9) {
+       uint64_t level_offset = surface->is_linear ? surface->u.gfx9.offset[level] : 0;
+ 
+diff --git a/src/amd/vulkan/radv_image.h b/src/amd/vulkan/radv_image.h
+index eb0db34..8ea510d 100644
+--- a/src/amd/vulkan/radv_image.h
++++ b/src/amd/vulkan/radv_image.h
+@@ -77,6 +77,15 @@ struct radv_image {
+ 
+    unsigned plane_count;
+    bool disjoint;
++
++   /* BC-250 Kyty DCC import (ac_bc250_kyty_dcc_modifier). bc250_kyty_dcc: the image has that
++    * modifier; its DCC metadata belongs to the PS5 title and is never initialised or decompressed.
++    * bc250_kyty_virtual: created DISJOINT; bindings[0].bo is a private virtual BO, memory plane 0
++    * (pixels) is bound at its offset 0 and memory plane 1 (DCC) at surface.meta_offset, each from
++    * its own VkDeviceMemory at bc250_kyty_plane_offset[] (the pPlaneLayouts offsets). */
++   bool bc250_kyty_dcc;
++   bool bc250_kyty_virtual;
++   uint64_t bc250_kyty_plane_offset[2];
+    struct radv_image_plane planes[0];
+ };
+ 
+@@ -165,6 +174,21 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
+ /**
+  * Return whether the image has CB metadata.
+  */
++static inline bool
++radv_bc250_is_kyty_dcc_modifier(const struct radv_physical_device *pdev, uint64_t modifier)
++{
++   return pdev->bc250_kyty_dcc_import && modifier == ac_bc250_kyty_dcc_modifier(&pdev->info);
++}
++
++/* Bytes of memory plane `plane` (0: pixels, 1: DCC) of a bc250_kyty_virtual image, page-aligned. */
++static inline uint64_t
++radv_bc250_kyty_plane_size(const struct radv_image *image, unsigned plane)
++{
++   const struct radeon_surf *surf = &image->planes[0].surface;
++
++   return align64(plane ? surf->meta_size : surf->surf_size, 4096);
++}
++
+ static inline bool
+ radv_image_has_CB_metadata(const struct radv_image *image)
+ {
+diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
+index 54dcd64..b42152d 100644
+--- a/src/amd/vulkan/radv_physical_device.c
++++ b/src/amd/vulkan/radv_physical_device.c
+@@ -2801,6 +2801,9 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
+    memcpy(&pdev->info, &winsys_info.base, sizeof(pdev->info));
+    /* RADV_BC250_DCC_32B: the BC-250 reports as an APU but its memory is GDDR6 (32B minimum request). */
+    pdev->info.bc250_dcc_32b = pdev->info.family == CHIP_GFX1013 && radv_dm_bool("RADV_BC250_DCC_32B", false);
++   /* RADV_BC250_KYTY_DCC_IMPORT: off unless set; KytyPS5 sets it in its own process only. */
++   pdev->bc250_kyty_dcc_import =
++      pdev->info.family == CHIP_GFX1013 && debug_get_bool_option("RADV_BC250_KYTY_DCC_IMPORT", false);
+    memcpy(&pdev->syncobj_sync_type, &winsys_info.syncobj_sync_type, sizeof(pdev->syncobj_sync_type));
+ 
+    for (uint32_t p = RADEON_CTX_PRIORITY_LOW; p <= RADEON_CTX_PRIORITY_REALTIME; p++) {
+diff --git a/src/amd/vulkan/radv_physical_device.h b/src/amd/vulkan/radv_physical_device.h
+index 7d22578..c4008a0 100644
+--- a/src/amd/vulkan/radv_physical_device.h
++++ b/src/amd/vulkan/radv_physical_device.h
+@@ -118,6 +118,9 @@ struct radv_physical_device {
+    /* Private, unsupported direct-mesh experiment for BC-250 (GFX1013). */
+    /* DirectMesh for GFX1013 and Navi10/12/14; name retained for the shared ABI. */
+    bool bc250_native_mesh;
++   /* RADV_BC250_KYTY_DCC_IMPORT=1 (read once, GFX1013 only): offer the PS5 display-buffer DCC
++    * modifier with DISJOINT memory planes (see ac_bc250_kyty_dcc_modifier). */
++   bool bc250_kyty_dcc_import;
+    bool bc250_native_task; /* Experimental native TASK capability; submission separately gated. */
+    bool bc250_hybrid_task;
+    bool bc250_expose_dgc;
+-- 
+2.53.0
+
