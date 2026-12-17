@@ -473,8 +473,9 @@ class NativeToolManifestAndMonoTests(unittest.TestCase):
         self.assertNotRegex(script, r"'MONO_TARBALL_URL=")
 
     def test_native_fetches_the_steam_audio_submodules(self):
-        # 11.0-20261204: upstream's _submodules misses steam-audio/*, so the
-        # build stopped at an empty src-steam-audio-flatbuffers (run 50000156287).
+        # 11.0-20261204: upstream's _submodules misses steam-audio/* and
+        # nvidia-libs/dxvk-nvapi, so the build stopped at an empty source dir
+        # (runs 50000156287 and 50012047411).
         text = self.native_pkgbuild()
         start = text.index("    local _bc250_sm\n")
         end = text.index("    git submodule update ", start)
@@ -482,16 +483,18 @@ class NativeToolManifestAndMonoTests(unittest.TestCase):
         gitmodules = "".join(
             f'[submodule "{p}"]\n\tpath = {p}\n\turl = https://example.invalid/x.git\n'
             for p in ("wine", "steam-audio/steam-audio", "steam-audio/pffft",
-                      "steam-audio/flatbuffers", "vklayers/pyroveil")
+                      "steam-audio/flatbuffers", "vklayers/pyroveil",
+                      "nvidia-libs/nvcuda", "nvidia-libs/dxvk-nvapi", "piper")
         )
         for listed, expected in (
-            (["wine"], ["wine", "steam-audio/steam-audio", "steam-audio/pffft",
-                        "steam-audio/flatbuffers"]),
+            (["wine", "nvidia-libs/nvcuda"],
+             ["wine", "nvidia-libs/nvcuda", "steam-audio/steam-audio", "steam-audio/pffft",
+              "steam-audio/flatbuffers", "nvidia-libs/dxvk-nvapi"]),
             # Once upstream lists them, nothing is added twice.
             (["wine", "steam-audio/pffft", "steam-audio/steam-audio",
-              "steam-audio/flatbuffers"],
+              "steam-audio/flatbuffers", "nvidia-libs/nvcuda", "nvidia-libs/dxvk-nvapi"],
              ["wine", "steam-audio/pffft", "steam-audio/steam-audio",
-              "steam-audio/flatbuffers"]),
+              "steam-audio/flatbuffers", "nvidia-libs/nvcuda", "nvidia-libs/dxvk-nvapi"]),
         ):
             with self.subTest(listed=listed):
                 script = ("cd \"$1\"; _submodules=(" + " ".join(listed) + ")\n"
@@ -502,7 +505,7 @@ class NativeToolManifestAndMonoTests(unittest.TestCase):
                                             capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.split(), expected)
-        self.assertEqual(text.count("--get-regexp '^submodule\\.steam-audio/"), 1)
+        self.assertEqual(text.count("--get-regexp '^submodule\\.(steam-audio|nvidia-libs)/"), 1)
 
     def test_native_manifest_is_not_left_unlisted(self):
         text = self.native_pkgbuild()

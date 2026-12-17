@@ -184,16 +184,18 @@ sub("    cd proton-cachyos\n",
     "        patches/protonfixes/0003-bc250-fsr4/0001-pinned-upscaler-manifest.patch\n",
     "the `cd proton-cachyos` in prepare()")
 
-# 11.0-20261204 added steam-audio and its four dependencies as submodules of
-# proton-cachyos, but upstream's PKGBUILD does not list them in _submodules, so
-# the build stops at "src-steam-audio-flatbuffers does not appear to contain
-# CMakeLists.txt" (run 50000156287). Add each steam-audio submodule the tree's
-# .gitmodules declares and _submodules does not already name: an upstream fix
-# makes this a no-op, an older tag without steam-audio adds nothing.
+# 11.0-20261204 builds two groups upstream's PKGBUILD does not fetch: steam-audio
+# (its five submodules; built since this release, not disabled by configure.sh)
+# and nvidia-libs/dxvk-nvapi (a new submodule). Without them the build stops at
+# "src-steam-audio-flatbuffers does not appear to contain CMakeLists.txt" (run
+# 50000156287), then at "src-nvlibs-nvapi ... contain a build file meson.build"
+# (run 50012047411). Add each submodule under steam-audio/ or nvidia-libs/ that
+# the tree's .gitmodules declares and _submodules does not already name: an
+# upstream fix makes this a no-op, an older tag adds nothing it lacks.
 sub("    git submodule update --init --filter=tree:0 --recursive ${_submodules[@]}\n",
-    "    # BC-250: fetch the steam-audio submodules upstream's list leaves out.\n"
+    "    # BC-250: fetch the steam-audio and nvidia-libs submodules upstream's list leaves out.\n"
     "    local _bc250_sm\n"
-    "    for _bc250_sm in $(git config -f .gitmodules --get-regexp '^submodule\\.steam-audio/.*\\.path$' | awk '{print $2}'); do\n"
+    "    for _bc250_sm in $(git config -f .gitmodules --get-regexp '^submodule\\.(steam-audio|nvidia-libs)/.*\\.path$' | awk '{print $2}'); do\n"
     "        [[ \" ${_submodules[*]} \" == *\" $_bc250_sm \"* ]] || _submodules+=(\"$_bc250_sm\")\n"
     "    done\n"
     "    git submodule update --init --filter=tree:0 --recursive ${_submodules[@]}\n",
