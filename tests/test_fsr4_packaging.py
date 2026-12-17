@@ -472,6 +472,38 @@ class NativeToolManifestAndMonoTests(unittest.TestCase):
         self.assertNotRegex(script, r"make[^\n]*MONO_TARBALL_URL=")
         self.assertNotRegex(script, r"'MONO_TARBALL_URL=")
 
+    def test_native_fetches_the_steam_audio_submodules(self):
+        # 11.0-20261204: upstream's _submodules misses steam-audio/*, so the
+        # build stopped at an empty src-steam-audio-flatbuffers (run 50000156287).
+        text = self.native_pkgbuild()
+        start = text.index("    local _bc250_sm\n")
+        end = text.index("    git submodule update ", start)
+        block = text[start:end].replace("local _bc250_sm", "_bc250_sm=")
+        gitmodules = "".join(
+            f'[submodule "{p}"]\n\tpath = {p}\n\turl = https://example.invalid/x.git\n'
+            for p in ("wine", "steam-audio/steam-audio", "steam-audio/pffft",
+                      "steam-audio/flatbuffers", "vklayers/pyroveil")
+        )
+        for listed, expected in (
+            (["wine"], ["wine", "steam-audio/steam-audio", "steam-audio/pffft",
+                        "steam-audio/flatbuffers"]),
+            # Once upstream lists them, nothing is added twice.
+            (["wine", "steam-audio/pffft", "steam-audio/steam-audio",
+              "steam-audio/flatbuffers"],
+             ["wine", "steam-audio/pffft", "steam-audio/steam-audio",
+              "steam-audio/flatbuffers"]),
+        ):
+            with self.subTest(listed=listed):
+                script = ("cd \"$1\"; _submodules=(" + " ".join(listed) + ")\n"
+                          + block + 'printf "%s\\n" "${_submodules[@]}"\n')
+                with tempfile.TemporaryDirectory() as tree:
+                    (Path(tree) / ".gitmodules").write_text(gitmodules)
+                    result = subprocess.run(["bash", "-euo", "pipefail", "-c", script, "x", tree],
+                                            capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.split(), expected)
+        self.assertEqual(text.count("--get-regexp '^submodule\\.steam-audio/"), 1)
+
     def test_native_manifest_is_not_left_unlisted(self):
         text = self.native_pkgbuild()
         start = text.index("sed -i '/\"unlisted\"/d' toolmanifest.vdf")
