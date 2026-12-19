@@ -273,6 +273,23 @@ decode DSC: drop the parameter, you are back to 4:2:2. Either outcome is
 useful to know — tell us which you got and the adapter's firmware version
 (`sudo dmesg | grep pcon_force_dsc` prints it).
 
+### 10-bit 4K60 through an FRL adapter (opt-in)
+
+Through a DP-to-HDMI 2.1 adapter, 4K60 HDR is sent as 8 bpc over TMDS even when
+the adapter and the TV both do FRL: the driver lowers the colour depth to the
+TV's TMDS clock (600 MHz) and never considers the adapter's FRL bandwidth.
+`amdgpu.bc250_pcon_frl_bpc=1` skips that clamp for an FRL adapter driving an FRL
+sink, so 4K60 HDR goes out as 10 bpc over FRL. It can be set at runtime; it takes
+effect at the next mode change:
+
+```bash
+echo 1 | sudo tee /sys/module/amdgpu/parameters/bc250_pcon_frl_bpc
+```
+
+The TV's info screen should then show RGB 10b and an FRL link (e.g. 4L8) at 4K60.
+Off by default: the adapter then has to train FRL at a rate the TV accepts. If 4K60
+goes black with it on, drop the parameter; 8 bpc over TMDS is back.
+
 ---
 
 ## HDR10+ dynamic metadata (opt-in)

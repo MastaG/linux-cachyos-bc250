@@ -76,7 +76,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043`, `bc250-dynamic-uma-scanout.patch` is `0044` and `ch7218-dsc-status-check.patch` is `0045`:
+The stable and BORE kernels carry these forty-seven BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043`, `bc250-dynamic-uma-scanout.patch` is `0044` and `ch7218-dsc-status-check.patch` is `0045`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -125,6 +125,7 @@ The stable and BORE kernels carry these forty-six BC-250 patches in `patches/lin
 0044-bc250-amdgpu-window-map.patch
 0045-bc250-dynamic-uma-scanout.patch
 0046-ch7218-dsc-status-check.patch
+0047-bc250-pcon-frl-bpc.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches, the dynamic UMA patch and the CH7218 DSC check numbered `0039` to `0045`), spelled out here as well because the
@@ -885,6 +886,21 @@ re-detect the check started is logged and left until the next modeset, so
 it cannot loop. A healthy converter reads `0x00`, so the cost is one AUX read
 per DSC modeset. `cs_dsc_check_ms=0` turns it off at runtime; dmesg lines
 start with `bc250 dsc check:`.
+
+### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
+
+`bc250-pcon-frl-bpc.patch` (`0047` stable; not in the RC set yet), off by default.
+`adjust_colour_depth_from_display_info()` runs for every DP-to-HDMI converter and
+lowers the depth until pixel clock x bpc/8 fits the sink's EDID max TMDS clock, so
+4K60 10 bpc (742.5 MHz) becomes 8 bpc (594 MHz) before validation, although the
+converter carries it over FRL and `dp_active_dongle_validate_timing()` already
+checks uncompressed streams against the converter's FRL bandwidth.
+`amdgpu.bc250_pcon_frl_bpc=1` (0644, next modeset) skips the clamp when the stream
+is DP, the dongle is a DP-to-HDMI converter with `dp_hdmi_frl_max_link_bw_in_kbps`
+> 0 and the sink EDID has FRL (`drm_display_info.hdmi.max_lanes` /
+`max_frl_rate_per_lane`; `edid_caps.max_frl_rate` is only filled with native FRL
+enabled). Opt-in because the converter must then pick an FRL rate the sink accepts;
+a CH7218 on stock firmware behind a Denon AVR showed black at 6G x4.
 
 ### Solved: black screen from kernel takeover until a hotplug
 
