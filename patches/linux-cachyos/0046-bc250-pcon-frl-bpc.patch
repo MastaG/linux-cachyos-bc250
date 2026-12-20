@@ -1,0 +1,106 @@
+bc250: opt-in, don't clamp colour depth to the sink TMDS clock on a DP-to-HDMI FRL converter
+
+Through a DP-to-HDMI 2.1 FRL converter, 4K60 HDR always goes out as 8 bpc,
+even when the converter and the sink both support FRL.
+adjust_colour_depth_from_display_info() runs for every DP-to-HDMI converter
+(is_hdmi_ep) and lowers the depth until pixel clock x bpc/8 fits the sink's
+EDID max TMDS clock. 4K60 10 bpc needs 742.5 MHz, the usual limit is 600, so
+it is quietly dropped to 8 bpc (594 MHz) before validation runs. The
+converter's FRL bandwidth, which dp_active_dongle_validate_timing() already
+checks for uncompressed streams, is never considered. 4K120 is not affected
+only because no depth fits 600 MHz there, so the clamp gives up and leaves
+the depth alone.
+
+With amdgpu.bc250_pcon_frl_bpc=1 the clamp is skipped when the stream is DP
+(not native HDMI), the dongle is a DP-to-HDMI converter reporting
+dp_hdmi_frl_max_link_bw_in_kbps > 0, and the sink's EDID has FRL
+(drm_display_info.hdmi.max_lanes and max_frl_rate_per_lane > 0; dc's
+edid_caps.max_frl_rate is only filled when native FRL is enabled, so it
+cannot be used here). Validation then decides on the DP link and converter
+FRL bandwidth, and the bpc loop falls back as it does for DP. The parameter
+is 0644 and applies at the next modeset. Unset, the driver behaves exactly
+as before.
+
+Off by default: at 742.5 MHz the converter has to train FRL at a rate the
+sink accepts. The CH7218's stock rate selection (07.00.54) picks 6G x4 for
+this kind of mode; with that selection a Denon AVR-S760H showed a locked
+link but a black screen, while 8 bpc over TMDS works.
+
+Tested on 7.3.9-1.517 (out-of-tree amdgpu from this patch set; the unpatched
+build matches the installed module's symbols and parameters), UGREEN CH7218
+-> Denon AVR-S760H -> LG OLED B4, 4K60 HDR: parameter 0 -> "RGB 8b TM HDR10"
+(unchanged), parameter 1 + modeset -> "RGB 10b 4L8 HDR10", FreeSync active.
+4K120 unchanged.
+---
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
+@@ -258,6 +258,7 @@
+ extern int amdgpu_sg_display;
+ extern int amdgpu_bc250_hdmi21;
+ extern int amdgpu_bc250_ch7218_quirk;
++extern int amdgpu_bc250_pcon_frl_bpc;
+ extern int amdgpu_bc250_ch7218_vrr;
+ extern int amdgpu_bc250_pcon_force_dsc;
+ extern int amdgpu_bc250_dynamic_uma;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+@@ -239,6 +239,7 @@
+ int amdgpu_sg_display = -1; /* auto */
+ int amdgpu_bc250_hdmi21 = 1;
+ int amdgpu_bc250_ch7218_quirk;
++int amdgpu_bc250_pcon_frl_bpc;
+ int amdgpu_bc250_ch7218_vrr;
+ int amdgpu_bc250_pcon_force_dsc;
+ int amdgpu_bc250_dynamic_uma;
+@@ -1024,6 +1025,24 @@
+ module_param_named(bc250_ch7218_quirk, amdgpu_bc250_ch7218_quirk, int, 0444);
+ 
+ /**
++ * DOC: bc250_pcon_frl_bpc (int)
++ * BC-250 (Cyan Skillfish, DCN 2.0.1). Opt-in: on a DP to HDMI 2.1 FRL converter
++ * (PCON) driving an HDMI sink that supports FRL, do not lower the colour depth
++ * to fit the sink's maximum TMDS clock. Without this, 4K60 HDR through such an
++ * adapter is sent as 8 bpc (594 MHz fits the usual 600 MHz TMDS limit, 742.5 MHz
++ * for 10 bpc does not), even though the converter carries it over FRL. With it,
++ * the converter's FRL bandwidth and the DP link bandwidth decide, as validation
++ * already checks, and the bpc loop falls back as usual.
++ *
++ * Off by default: the converter must then train FRL at a rate the sink accepts.
++ * Stock CH7218 firmware can pick a rate some sinks (seen behind an AV receiver)
++ * show as black, where 8 bpc over TMDS works. Takes effect at the next mode set.
++ * (0 = disabled (default), 1 = enabled)
++ */
++MODULE_PARM_DESC(bc250_pcon_frl_bpc, "BC-250: opt-in, don't clamp colour depth to the sink TMDS clock on a DP-to-HDMI FRL converter (0 = disabled (default), 1 = enabled)");
++module_param_named(bc250_pcon_frl_bpc, amdgpu_bc250_pcon_frl_bpc, int, 0644);
++
++/**
+  * DOC: bc250_ch7218_vrr (int)
+  * BC-250 (Cyan Skillfish, DCN 2.0.1) only. Opt-in, EXPERIMENTAL: tell the
+  * driver that a Chrontel CH7218 DP to HDMI 2.1 adapter supports Adaptive-Sync,
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+@@ -989,7 +989,19 @@
+ 	 * candidate, so silently switching to it would hide an enumeration
+ 	 * bug and produce a stream the caller never asked to validate.
+ 	 */
+-	if (is_hdmi_ep)
++	/* BC-250 opt-in (amdgpu.bc250_pcon_frl_bpc): a DP->HDMI FRL converter
++	 * driving an FRL sink is limited by the converter's FRL bandwidth
++	 * (checked in dp_active_dongle_validate_timing) and the DP link, not by
++	 * the sink's TMDS clock. edid_caps.max_frl_rate is not used: it is only
++	 * filled when native HDMI FRL is enabled.
++	 */
++	if (is_hdmi_ep && !(amdgpu_bc250_pcon_frl_bpc &&
++			    stream->signal != SIGNAL_TYPE_HDMI_TYPE_A &&
++			    stream->signal != SIGNAL_TYPE_HDMI_FRL &&
++			    stream->link &&
++			    stream->link->dpcd_caps.dongle_type == DISPLAY_DONGLE_DP_HDMI_CONVERTER &&
++			    stream->link->dpcd_caps.dongle_caps.dp_hdmi_frl_max_link_bw_in_kbps > 0 &&
++			    info->hdmi.max_lanes > 0 && info->hdmi.max_frl_rate_per_lane > 0))
+ 		adjust_colour_depth_from_display_info(timing_out, info);
+ 
+ 	stream->output_color_space = amdgpu_dm_get_output_color_space(timing_out, connector_state,

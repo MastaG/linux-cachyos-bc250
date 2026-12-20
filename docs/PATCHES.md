@@ -90,7 +90,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches under the same numbers, regenerated for 7.4:
+The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches under the same numbers, regenerated for 7.4:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -138,6 +138,7 @@ The stable and BORE kernels carry these forty-five BC-250 patches in `patches/li
 0043-bc250-amdgpu-window-map.patch
 0044-bc250-dynamic-uma-scanout.patch
 0045-ch7218-dsc-status-check.patch
+0046-bc250-pcon-frl-bpc.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -190,6 +191,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0043-bc250-amdgpu-window-map.patch
 0044-bc250-dynamic-uma-scanout.patch
 0045-ch7218-dsc-status-check.patch
+0046-bc250-pcon-frl-bpc.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -329,7 +331,7 @@ advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-`cachyos-7.3.10-1` has these commits, so the patch is gone and the stable set is forty-five patches.
+`cachyos-7.3.10-1` has these commits, so the patch is gone (with the PCON FRL option, `0046`, the stable set is forty-six patches again).
 
 `mm-export-batched-tlb-flush-for-drm.patch` exports three mm
 functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
@@ -898,6 +900,21 @@ re-detect the check started is logged and left until the next modeset, so
 it cannot loop. A healthy converter reads `0x00`, so the cost is one AUX read
 per DSC modeset. `cs_dsc_check_ms=0` turns it off at runtime; dmesg lines
 start with `bc250 dsc check:`.
+
+### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
+
+`bc250-pcon-frl-bpc.patch` (`0046`, stable and RC), off by default.
+`adjust_colour_depth_from_display_info()` runs for every DP-to-HDMI converter and
+lowers the depth until pixel clock x bpc/8 fits the sink's EDID max TMDS clock, so
+4K60 10 bpc (742.5 MHz) becomes 8 bpc (594 MHz) before validation, although the
+converter carries it over FRL and `dp_active_dongle_validate_timing()` already
+checks uncompressed streams against the converter's FRL bandwidth.
+`amdgpu.bc250_pcon_frl_bpc=1` (0644, next modeset) skips the clamp when the stream
+is DP, the dongle is a DP-to-HDMI converter with `dp_hdmi_frl_max_link_bw_in_kbps`
+> 0 and the sink EDID has FRL (`drm_display_info.hdmi.max_lanes` /
+`max_frl_rate_per_lane`; `edid_caps.max_frl_rate` is only filled with native FRL
+enabled). Opt-in because the converter must then pick an FRL rate the sink accepts;
+a CH7218 on stock firmware behind a Denon AVR showed black at 6G x4.
 
 ### Solved: black screen from kernel takeover until a hotplug
 
