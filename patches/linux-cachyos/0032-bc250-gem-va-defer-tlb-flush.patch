@@ -29,8 +29,14 @@ in pan frames, no GPU faults or hangs over ~350,000 deferred updates.
 Frame times did not improve (the pan frames are slow for other reasons),
 so it stays opt-in in userspace.
 ---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c | 19 +++++++++-
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c  | 50 +++++++++++++++++++++++++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h  |  7 ++++
+ include/uapi/drm/amdgpu_drm.h           |  3 ++
+ 4 files changed, 77 insertions(+), 2 deletions(-)
+
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 8872bd076..50a39a171 100644
+index e1d5e993e..ebfd4d4be 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 @@ -361,6 +361,8 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
@@ -42,7 +48,7 @@ index 8872bd076..50a39a171 100644
  	if (r || !fence)
  		goto out_tlb;
  
-@@ -845,6 +847,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+@@ -853,6 +855,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
  	return fence;
  }
  
@@ -56,7 +62,7 @@ index 8872bd076..50a39a171 100644
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
-@@ -852,9 +861,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -860,9 +869,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  		AMDGPU_VM_EXPLICIT_SYNC | AMDGPU_VM_DELAY_UPDATE |
  		AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE |
  		AMDGPU_VM_PAGE_EXECUTABLE | AMDGPU_VM_MTYPE_MASK |
@@ -69,7 +75,7 @@ index 8872bd076..50a39a171 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -985,6 +995,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -993,6 +1003,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	if (r)
  		goto error;
  
@@ -80,7 +86,7 @@ index 8872bd076..50a39a171 100644
  	switch (args->operation) {
  	case AMDGPU_VA_OP_MAP:
  		r = amdgpu_vm_bo_map(&update_ctx, bo_va, args->va_address,
-@@ -1039,6 +1053,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1047,6 +1061,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	}
  
  error:
@@ -89,11 +95,11 @@ index 8872bd076..50a39a171 100644
  	if (timeline_syncobj)
  		drm_syncobj_put(timeline_syncobj);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index f85247994..922600483 100644
+index 9b7d8fe8d..b84a7d41a 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1173,6 +1173,35 @@ amdgpu_vm_tlb_flush(struct amdgpu_vm_update_params *params,
- 	}
+@@ -1194,6 +1194,42 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
+ 	return r;
  }
  
 +/**
@@ -107,28 +113,35 @@ index f85247994..922600483 100644
 +void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm)
 +{
 +	struct amdgpu_vm_update_params params;
-+	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
++	struct dma_fence_chain *chain;
 +
 +	if (!vm->bc250_flush_owed)
 +		return;
 +
-+	tlb_cb = kmalloc_obj(*tlb_cb);
-+	if (!tlb_cb) {
-+		/* No fence: at least make every later CS flush its VMID. */
-+		atomic64_inc(&vm->tlb_seq);
++	/* The flush sequence lives in a fence chain since 7.3.10: without a
++	 * node there is nothing to advance, so the flush stays owed and the
++	 * next locked update of the VM pays it.
++	 */
++	chain = dma_fence_chain_alloc();
++	if (!chain)
 +		return;
-+	}
++
 +	memset(&params, 0, sizeof(params));
 +	params.adev = adev;
 +	params.vm = vm;
++	/* Only for the eviction lock amdgpu_vm_tlb_flush() wants held; no
++	 * page table is touched, so an eviction in progress does not matter.
++	 */
++	amdgpu_vm_eviction_lock(vm);
 +	vm->bc250_flush_owed = false;
-+	amdgpu_vm_tlb_flush(&params, vm->last_update, tlb_cb);
++	amdgpu_vm_tlb_flush(&params, chain, vm->last_update);
++	amdgpu_vm_eviction_unlock(vm);
 +}
 +
  /**
   * amdgpu_vm_update_range - update a range in the vm page table
   *
-@@ -1313,11 +1342,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1334,11 +1370,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		start = tmp;
  	}
  
@@ -151,11 +164,11 @@ index f85247994..922600483 100644
  	if (params.needs_flush) {
 +		if (!unlocked)
 +			vm->bc250_flush_owed = false;
- 		amdgpu_vm_tlb_flush(&params, *fence, tlb_cb);
- 		tlb_cb = NULL;
+ 		amdgpu_vm_tlb_flush(&params, chain, *fence);
+ 		chain = NULL;
  	}
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index f07ce12b7..e50d23175 100644
+index 57c5c1e60..8577d17ce 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 @@ -480,6 +480,12 @@ struct amdgpu_vm {

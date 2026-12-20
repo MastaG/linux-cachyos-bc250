@@ -33,7 +33,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 55 insertions(+), 25 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
-index d3b557dce..94b3f5570 100644
+index d73f714e8..b07a282dd 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
 @@ -373,7 +373,8 @@ struct amdgpu_gmc {
@@ -47,10 +47,10 @@ index d3b557dce..94b3f5570 100644
  };
  
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index fb633e9f4..180f874cc 100644
+index 38cc8dbb8..c3fd91fa8 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1222,14 +1222,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
+@@ -1243,14 +1243,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
  		 "BC-250: AMDGPU_VM_OP_BC250_FLUSH (0 = refused, 1 = invalidate, 2 = invalidate and credit the VMIDs' flush state (default))");
  
  /* calls, calls that waited for updates in flight, timeouts, calls that credited */
@@ -81,7 +81,7 @@ index fb633e9f4..180f874cc 100644
  
  /**
   * amdgpu_vm_bc250_flush - make a VM's page-table updates visible to its running work
-@@ -1286,7 +1296,20 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1307,7 +1317,20 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		return r;
  	deps[0] = dma_fence_get(vm->bc250_last_pt[0]);
  	deps[1] = dma_fence_get(vm->bc250_last_pt[1]);
@@ -92,17 +92,17 @@ index fb633e9f4..180f874cc 100644
 +	/*
 +	 * The sequence is read with the fences, under the root reservation that
 +	 * every locked page-table update holds: each update it counts is one of
-+	 * the fences waited for below. A page-directory update (moved page
-+	 * tables) counts once, when it is submitted, so a sequence read after
-+	 * the waits could take in one submitted meanwhile and credit it before
-+	 * its PDEs are written. Read here, a later update only means less
++	 * the fences waited for below. Since 7.3.10 the sequence comes from a
++	 * fence chain and only moves when a flush's update has finished, so an
++	 * update still in flight here is waited for but not credited: the next
++	 * job flushes for it itself. Read here, a later update only means less
 +	 * credit.
 +	 */
 +	seq = amdgpu_vm_tlb_seq(vm);
  	amdgpu_bo_unreserve(vm->root.bo);
  
  	for (i = 0; i < ARRAY_SIZE(deps); i++) {
-@@ -1311,14 +1334,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1332,14 +1355,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		}
  	}
  
@@ -117,7 +117,7 @@ index fb633e9f4..180f874cc 100644
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
  		struct amdgpu_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
  
-@@ -1337,14 +1352,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1358,14 +1373,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	amdgpu_gfx_off_ctrl(adev, false);
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS)
  		for_each_set_bit(vmid, &vmids[hub], AMDGPU_NUM_VMID)

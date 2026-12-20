@@ -37,6 +37,20 @@ changed lines as before), and `0033` restores the clamp (with its comment) inste
 re-indenting it, as on the RC, so partial unmaps keep clearing only the unmapped range.
 The other patches are unchanged and still apply without fuzz.
 
+**Rebasing onto 7.3.10 (2026-12-20).** `cachyos-7.3.10-1` brings the 7.4-rc7 changes
+the RC set was rebased onto on 2026-12-14: `destroy_event()` removes the event id first
+(RCU-safe lookups), the TLB flush sequence is a `dma_fence_chain` (`vm->tlb_seq` a plain
+u64, `amdgpu_vm_tlb_flush()` takes a chain node and wants the eviction lock,
+`amdgpu_vm_update_pdes()` takes the eviction lock), and `amdgpu_vm_bo_del()` takes
+`adev->notifier_lock` for userptr BOs. It also has both RGBA8888 fixes, so
+`amdgpu-dm-rgba8888.patch` is dropped and `0040`–`0046` became `0039`–`0045`, the RC
+numbers. Changed, each now matching its RC form apart from 7.3's own API: `0024` (context
+only), `0030` (`amdgpu_vm.h` context, `ctx->adev->notifier_lock`), `0032` (the settle
+allocates a chain node under `amdgpu_vm_eviction_lock()`; without one the flush stays owed),
+`0036` (context only), `0038` (comment only) and `0043` (the batch holds a chain node,
+moved PDEs flush through it, the PDE branch of `amdgpu_vm_update_pdes()` runs under the
+eviction lock). The other patches are unchanged and still apply without fuzz. Not run on a board.
+
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
 applied in order to a clean `cachyos-7.4-rc1-1` tree and regenerated from it, keeping
@@ -76,7 +90,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches without `0039` (7.4 already has that fix), regenerated for 7.4-rc1, so there `amdgpu-vm-keep-huge-remainder.patch` is `0039` `bc250-kfd-align-dword.patch` is `0040`, `bc250-hdr10plus-vsif.patch` is `0041`, the window map patches are `0042` and `0043`, `bc250-dynamic-uma-scanout.patch` is `0044` and `ch7218-dsc-status-check.patch` is `0045`:
+The stable and BORE kernels carry these forty-five BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches under the same numbers, regenerated for 7.4:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -117,17 +131,16 @@ The stable and BORE kernels carry these forty-six BC-250 patches in `patches/lin
 0036-bc250-vm-live-flush.patch
 0037-bc250-gem-huge-fault.patch
 0038-bc250-vm-live-flush-ack.patch
-0039-amdgpu-dm-rgba8888.patch
-0040-amdgpu-vm-keep-huge-remainder.patch
-0041-bc250-kfd-align-dword.patch
-0042-bc250-hdr10plus-vsif.patch
-0043-mm-export-batched-tlb-flush-for-drm.patch
-0044-bc250-amdgpu-window-map.patch
-0045-bc250-dynamic-uma-scanout.patch
-0046-ch7218-dsc-status-check.patch
+0039-amdgpu-vm-keep-huge-remainder.patch
+0040-bc250-kfd-align-dword.patch
+0041-bc250-hdr10plus-vsif.patch
+0042-mm-export-batched-tlb-flush-for-drm.patch
+0043-bc250-amdgpu-window-map.patch
+0044-bc250-dynamic-uma-scanout.patch
+0045-ch7218-dsc-status-check.patch
 ```
 
-`patches/linux-cachyos-rc` is the same list without `0039-amdgpu-dm-rgba8888.patch` (and the huge-remainder fix, the alignment mode, the HDR10+ packet, the two window map patches, the dynamic UMA patch and the CH7218 DSC check numbered `0039` to `0045`), spelled out here as well because the
+`patches/linux-cachyos-rc` is the same list, spelled out here as well because the
 two directories are free to diverge again (the VCN patch is in neither: it
 freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 
@@ -309,14 +322,14 @@ the nine percentile entries was checked against one reference payload, not again
 The payload comes from the compositor; a gamescope patch (GPU histogram of the final frame, rate limited)
 produces it per frame and is linked from the pull request. Tested on one BC-250 with a Hisense U8N.
 
-`amdgpu-dm-rgba8888.patch` (stable set only) backports two upstream fixes from
+`amdgpu-dm-rgba8888.patch` (stable set only, dropped 2026-12-20: 7.3.10 has both fixes) backported two upstream fixes from
 7.4 (Harry Wentland, `drm/amd/display: Add RGBA8888 surface pixel format support`
 and `Fix DCE crossbar for RGBA8888 surface format`, both tagged for stable). amdgpu
 advertised `RGBA8888` on its planes but rejected it at modeset, so a compositor
 that chose it failed every modeset with `Unsupported screen format RA24`: on a
 BC-250 booted without a display and plugged in later, KWin showed a pink, frozen
 screen ([issue #20](https://github.com/MastaG/linux-cachyos-bc250/issues/20)).
-With it the stable set is forty-six patches; drop it once CachyOS's 7.3 stable kernel has these commits.
+`cachyos-7.3.10-1` has these commits, so the patch is gone and the stable set is forty-five patches.
 
 `mm-export-batched-tlb-flush-for-drm.patch` exports three mm
 functions to amdgpu only (`EXPORT_SYMBOL_FOR_MODULES`): `zap_special_vma_range_batched()`,
@@ -865,7 +878,7 @@ whenever the quirk patch changes.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 
-`ch7218-dsc-status-check.patch` (`0046` stable, `0045` RC), on by default.
+`ch7218-dsc-status-check.patch` (`0045`), on by default.
 After some warm reboots a CH7218 keeps reporting a DSC decoder error
 (DP_DSC_STATUS `0x20F` bit 2, CHUNK_LENGTH_ERROR) and shows blocks of noise
 every second or two, on a DP link that is otherwise clean (all lanes locked,

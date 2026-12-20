@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /*
  * winmap-test: user-space self-test of DRM_IOCTL_AMDGPU_BC250_WINMAP
- * (patches/linux-cachyos/0044-bc250-amdgpu-window-map.patch).
+ * (patches/linux-cachyos/0043-bc250-amdgpu-window-map.patch).
  *
  * Build against the patched kernel's exported headers (make headers_install):
  *   cc -O2 -Wall -I<INSTALL_HDR_PATH>/include -o winmap-test winmap-test.c

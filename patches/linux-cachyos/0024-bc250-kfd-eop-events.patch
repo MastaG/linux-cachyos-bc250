@@ -26,13 +26,13 @@ because the amdgpu it patches already defaulted it to 2.
 Based on KytyPS5-Native's bc250-amdgpu patch (faf53a5).
 ---
  drivers/gpu/drm/amd/amdkfd/kfd_chardev.c      | 23 +++++-
- drivers/gpu/drm/amd/amdkfd/kfd_events.c       | 73 +++++++++++++++++++
+ drivers/gpu/drm/amd/amdkfd/kfd_events.c       | 76 +++++++++++++++++++
  .../gpu/drm/amd/amdkfd/kfd_int_process_v10.c  | 32 +++++++-
  drivers/gpu/drm/amd/amdkfd/kfd_priv.h         |  4 +
- 4 files changed, 129 insertions(+), 3 deletions(-)
+ 4 files changed, 132 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
-index c487649aade2..491bd17a1dbe 100644
+index bed31d60dc2e..ed1001e9b445 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
 @@ -935,6 +935,23 @@ static int kfd_ioctl_destroy_event(struct file *filp, struct kfd_process *p,
@@ -59,7 +59,7 @@ index c487649aade2..491bd17a1dbe 100644
  static int kfd_ioctl_set_event(struct file *filp, struct kfd_process *p,
  				void *data)
  {
-@@ -3623,6 +3640,9 @@ static const struct amdkfd_ioctl_desc amdkfd_ioctls[] = {
+@@ -3631,6 +3648,9 @@ static const struct amdkfd_ioctl_desc amdkfd_ioctls[] = {
  
  	AMDKFD_IOCTL_DEF(AMDKFD_IOC_PROFILER,
  			kfd_ioctl_profiler, 0),
@@ -69,7 +69,7 @@ index c487649aade2..491bd17a1dbe 100644
  };
  
  #define AMDKFD_CORE_IOCTL_COUNT	ARRAY_SIZE(amdkfd_ioctls)
-@@ -3644,7 +3664,8 @@ static long kfd_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
+@@ -3652,7 +3672,8 @@ static long kfd_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
  		goto err_i1;
  	}
  
@@ -80,20 +80,21 @@ index c487649aade2..491bd17a1dbe 100644
  
  		ioctl = &amdkfd_ioctls[nr];
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_events.c b/drivers/gpu/drm/amd/amdkfd/kfd_events.c
+index 662476645a56..ea9cff651b99 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_events.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_events.c
-@@ -232,6 +232,9 @@
- 	    ev->type == KFD_EVENT_TYPE_DEBUG)
- 		p->signal_event_count--;
+@@ -223,6 +223,9 @@ static void destroy_event(struct kfd_process *p, struct kfd_event *ev)
+ 	struct kfd_event_waiter *waiter, *tmp;
+ 	int type = ev->type;
  
 +	if (READ_ONCE(p->bc250_eop_log_event) == ev->event_id + 1)
 +		WRITE_ONCE(p->bc250_eop_log_event, 0);
 +
+ 	/* Remove from IDR first so new RCU lookups skip the dying event. */
  	idr_remove(&p->event_idr, ev->event_id);
- 	kfree_rcu(ev, rcu);
- }
-@@ -679,6 +682,79 @@
- 	}
+ 
+@@ -718,6 +721,79 @@ static bool set_event_from_interrupt(struct kfd_process *p,
+ 	return signaled;
  }
  
 +/* BC-250: the EOP log. The PS5 kernel hands a title each end-of-pipe interrupt of its queues with
@@ -230,10 +231,10 @@ index 19406ab92c5b..10d0f3fcdfe8 100644
  			encoding = REG_GET_FIELD(context_id1,
  						SQ_INTERRUPT_WORD_WAVE_CTXID1, ENCODING);
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-index 288731acc928..eed7b2aeea86 100644
+index 2b7df777d25b..388dde190d9d 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-@@ -982,6 +982,8 @@ struct kfd_process {
+@@ -984,6 +984,8 @@ struct kfd_process {
  	size_t signal_mapped_size;
  	size_t signal_event_count;
  	bool signal_event_limit_reached;
@@ -242,7 +243,7 @@ index 288731acc928..eed7b2aeea86 100644
  
  	/**
  	 * @kfd_sigbus_delay_ms: Per-process KFD SIGBUS delivery option for
-@@ -1570,6 +1572,8 @@ int kfd_wait_on_events(struct kfd_process *p,
+@@ -1575,6 +1577,8 @@ int kfd_wait_on_events(struct kfd_process *p,
  		       uint32_t num_events, void __user *data,
  		       bool all, uint32_t *user_timeout_ms,
  		       uint32_t *wait_result);
