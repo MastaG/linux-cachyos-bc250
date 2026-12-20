@@ -10,7 +10,7 @@ Expose the GFX1013 ACE compute queue when paired with the BC-250 kernel fixes an
  1 file changed, 5 insertions(+), 6 deletions(-)
 
 diff --git a/src/amd/common/ac_gpu_info.c b/src/amd/common/ac_gpu_info.c
-index 9d5b1c8a..f303fc6f 100644
+index 2b22c4ef..98b22405 100644
 --- a/src/amd/common/ac_gpu_info.c
 +++ b/src/amd/common/ac_gpu_info.c
 @@ -502,11 +502,9 @@ ac_fill_hw_ip_info(struct radeon_info *info, const struct drm_amdgpu_info_device

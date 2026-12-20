@@ -50,15 +50,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/amd/common/ac_surface.c           | 29 +++++++++++++++++----------
  src/amd/common/ac_surface.h           | 12 ++++++++++-
- src/amd/vulkan/radv_cmd_buffer.c      | 10 ++++++++-
+ src/amd/vulkan/radv_cmd_buffer.c      | 15 ++++++++++++++
  src/amd/vulkan/radv_formats.c         | 11 +++++-----
  src/amd/vulkan/radv_image.c           |  2 ++
  src/amd/vulkan/radv_image.h           | 13 +++++++++++-
  src/amd/vulkan/radv_physical_device.h |  2 +-
- 7 files changed, 59 insertions(+), 20 deletions(-)
+ 7 files changed, 65 insertions(+), 19 deletions(-)
 
 diff --git a/src/amd/common/ac_surface.c b/src/amd/common/ac_surface.c
-index 127e8c36..13a0ecd7 100644
+index ed79eb32..276f025a 100644
 --- a/src/amd/common/ac_surface.c
 +++ b/src/amd/common/ac_surface.c
 @@ -252,20 +252,22 @@ bool ac_modifier_has_dcc(uint64_t modifier)
@@ -110,10 +110,10 @@ index 127e8c36..13a0ecd7 100644
  }
  
 diff --git a/src/amd/common/ac_surface.h b/src/amd/common/ac_surface.h
-index b681f34d..20373070 100644
+index 078ebb31..e04e0dfd 100644
 --- a/src/amd/common/ac_surface.h
 +++ b/src/amd/common/ac_surface.h
-@@ -556,8 +556,18 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
+@@ -563,8 +563,18 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
                                  unsigned *mod_count,
                                  uint64_t *mods);
  bool ac_modifier_has_dcc(uint64_t modifier);
@@ -134,15 +134,18 @@ index b681f34d..20373070 100644
  bool ac_modifier_supports_dcc_image_stores(enum amd_gfx_level gfx_level, uint64_t modifier);
  bool ac_modifier_supports_video(const struct radeon_info *info, uint64_t modifier);
 diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
-index 4bc38604..bb30f0b8 100644
+index 0d026030..57b5209f 100644
 --- a/src/amd/vulkan/radv_cmd_buffer.c
 +++ b/src/amd/vulkan/radv_cmd_buffer.c
-@@ -17731,8 +17731,16 @@ radv_handle_color_image_transition(struct radv_cmd_buffer *cmd_buffer, struct ra
+@@ -17730,6 +17730,21 @@ radv_handle_color_image_transition(struct radv_cmd_buffer *cmd_buffer, struct ra
+ {
+    assert(cmd_buffer->qf != RADV_QUEUE_TRANSFER);
  
-    /* BC-250 Kyty DCC import: the DCC metadata is the PS5 title's, live. The image is read-only, so
-     * it stays compressed in every layout; an UNDEFINED transition must not write clear codes. */
--   if (image->bc250_kyty_dcc)
-+   if (image->bc250_kyty_dcc) {
++   /* BC-250 Kyty DCC import: radv_get_image_transition() requests nothing for these images (the DCC
++    * metadata is the PS5 title's, live).
++    */
++   if (image->bc250_kyty_dcc &&
++       (radv_image_has_cmask(image) || radv_image_has_fmask(image) || radv_dcc_enabled(image, range->baseMipLevel))) {
 +      /* A layout the texture unit is not known to read: on an acquire from the title (foreign owner) on the gfx queue, the CB decompresses the buffer
 +       * (DCC_DECOMPRESS: the blocks written back uncompressed, their keys set to uncompressed), so the texture unit
 +       * reads plain blocks. Modifier images have no predication slot (dcc_pred_offset 0): the pass always runs. */
@@ -150,13 +153,14 @@ index 4bc38604..bb30f0b8 100644
 +          (src_queue_mask & BITFIELD_BIT(RADV_QUEUE_FOREIGN)) && !(dst_queue_mask & BITFIELD_BIT(RADV_QUEUE_FOREIGN)) &&
 +          src_layout != VK_IMAGE_LAYOUT_UNDEFINED && src_layout != VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT)
 +         radv_decompress_dcc(cmd_buffer, image, range);
-       return;
++      return;
 +   }
- 
-    if (src_layout == VK_IMAGE_LAYOUT_UNDEFINED || src_layout == VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT) {
++
+    if (t->init) {
        radv_init_color_image_metadata(cmd_buffer, image, src_layout, dst_layout, src_queue_mask, dst_queue_mask, range);
+       return;
 diff --git a/src/amd/vulkan/radv_formats.c b/src/amd/vulkan/radv_formats.c
-index 8d55ed81..af3598d6 100644
+index 6afd6fd5..8aa56418 100644
 --- a/src/amd/vulkan/radv_formats.c
 +++ b/src/amd/vulkan/radv_formats.c
 @@ -701,8 +701,8 @@ radv_get_modifier_flags(struct radv_physical_device *pdev, VkFormat format, uint
@@ -199,10 +203,10 @@ index 8d55ed81..af3598d6 100644
        /* We can't return an error here ... */
        mod_list->drmFormatModifierCount = 0;
 diff --git a/src/amd/vulkan/radv_image.c b/src/amd/vulkan/radv_image.c
-index 84090b5b..60b1c97c 100644
+index 26d8ceb9..3cbd6b7f 100644
 --- a/src/amd/vulkan/radv_image.c
 +++ b/src/amd/vulkan/radv_image.c
-@@ -1547,6 +1547,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+@@ -1571,6 +1571,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
     }
  
     image->bc250_kyty_dcc = radv_bc250_is_kyty_dcc_modifier(pdev, modifier);
@@ -212,7 +216,7 @@ index 84090b5b..60b1c97c 100644
                                 (image->vk.create_flags & VK_IMAGE_CREATE_2_DISJOINT_BIT_KHR);
  
 diff --git a/src/amd/vulkan/radv_image.h b/src/amd/vulkan/radv_image.h
-index 8ea510d5..01bc9d13 100644
+index 36413084..3fac8f43 100644
 --- a/src/amd/vulkan/radv_image.h
 +++ b/src/amd/vulkan/radv_image.h
 @@ -84,6 +84,11 @@ struct radv_image {
@@ -227,7 +231,7 @@ index 8ea510d5..01bc9d13 100644
     bool bc250_kyty_virtual;
     uint64_t bc250_kyty_plane_offset[2];
     struct radv_image_plane planes[0];
-@@ -177,7 +182,13 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
+@@ -202,7 +207,13 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
  static inline bool
  radv_bc250_is_kyty_dcc_modifier(const struct radv_physical_device *pdev, uint64_t modifier)
  {

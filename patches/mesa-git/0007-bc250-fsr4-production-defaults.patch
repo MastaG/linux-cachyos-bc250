@@ -41,7 +41,7 @@ unchanged, so existing BC-250 shader caches stay valid.
  2 files changed, 29 insertions(+), 29 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 6b8da2e8..54dcd64e 100644
+index a51727ab..f4633e4e 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -382,30 +382,30 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
@@ -100,7 +100,7 @@ index 6b8da2e8..54dcd64e 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index c0dfced3..cf462485 100644
+index 41fdee37..7bea40c4 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8562,11 +8562,11 @@ bc250_fsr4_profile(const void *bytes, size_t size)

@@ -99,7 +99,7 @@ index f52c723a..6b27d3f2 100644
        if (dst.regClass() == s1) {
           Operand op1(get_alu_src(ctx, instr->src[0]));
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 7fe9f5a3..87aa52f4 100644
+index a8e703f2..f9cc5217 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -65,6 +65,8 @@ get_nir_options_for_stage(struct radv_compiler_info *compiler_info, mesa_shader_
@@ -259,7 +259,7 @@ index 7fe9f5a3..87aa52f4 100644
        NIR_PASS(_, nir, nir_opt_scalar_array_vars_to_vec, nir_var_function_temp | nir_var_mem_shared);
  
 diff --git a/src/compiler/nir/nir_opt_algebraic.py b/src/compiler/nir/nir_opt_algebraic.py
-index b0db2799..f029b151 100644
+index 0928129a..198d68f3 100644
 --- a/src/compiler/nir/nir_opt_algebraic.py
 +++ b/src/compiler/nir/nir_opt_algebraic.py
 @@ -473,10 +473,47 @@ optimizations += [
@@ -334,10 +334,10 @@ index b0db2799..f029b151 100644
     (('sudot_4x8_iadd', a, b, c), ('iadd', sudot_4x8_a_b, c), '!options->has_sudot_4x8'),
     (('sdot_2x16_iadd', a, b, c), ('iadd', sdot_2x16_a_b, c), '!options->has_dot_2x16'),
 diff --git a/src/compiler/nir/nir_shader_compiler_options.h b/src/compiler/nir/nir_shader_compiler_options.h
-index 3fcaf9bc..351ae195 100644
+index 99ef0d5e..d11b9e7c 100644
 --- a/src/compiler/nir/nir_shader_compiler_options.h
 +++ b/src/compiler/nir/nir_shader_compiler_options.h
-@@ -674,6 +674,10 @@ typedef struct nir_shader_compiler_options {
+@@ -671,6 +671,10 @@ typedef struct nir_shader_compiler_options {
     /** Backend supports sdot_4x8_iadd. */
     bool has_sdot_4x8;
  

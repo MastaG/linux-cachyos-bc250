@@ -31,7 +31,7 @@ Origin: bc250-fsr4-20260906 research kit, source/composed-over-2.84.patch
  2 files changed, 4176 insertions(+), 5 deletions(-)
 
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 9d843b9d..af5e37ef 100644
+index e002f337..978a280e 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
 @@ -386,6 +386,14 @@ radv_device_get_cache_uuid(struct radv_physical_device *pdev, void *uuid)
@@ -50,7 +50,7 @@ index 9d843b9d..af5e37ef 100644
     _mesa_blake3_final(&ctx, blake3);
  
 diff --git a/src/amd/vulkan/radv_shader.c b/src/amd/vulkan/radv_shader.c
-index 43f9e7ae..40e01d7b 100644
+index b9aee577..4b363011 100644
 --- a/src/amd/vulkan/radv_shader.c
 +++ b/src/amd/vulkan/radv_shader.c
 @@ -8502,7 +8502,7 @@ bc250_fsr4_dynamic_columns(nir_shader *nir, unsigned profile)

@@ -85,7 +85,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  9 files changed, 149 insertions(+), 7 deletions(-)
 
 diff --git a/src/amd/common/ac_surface.c b/src/amd/common/ac_surface.c
-index 2ba24da..127e8c3 100644
+index 3487f29..ed79eb3 100644
 --- a/src/amd/common/ac_surface.c
 +++ b/src/amd/common/ac_surface.c
 @@ -252,6 +252,33 @@ bool ac_modifier_has_dcc(uint64_t modifier)
@@ -122,7 +122,7 @@ index 2ba24da..127e8c3 100644
  bool ac_modifier_has_dcc_retile(uint64_t modifier)
  {
     return IS_AMD_FMT_MOD(modifier) && AMD_FMT_MOD_GET(DCC_RETILE, modifier) &&
-@@ -3624,7 +3651,10 @@ static int gfx9_compute_surface(struct ac_addrlib *addrlib, const struct radeon_
+@@ -3674,7 +3701,10 @@ static int gfx9_compute_surface(struct ac_addrlib *addrlib, const struct radeon_
  
     /* Validate that DCC is set up correctly. */
     if (!(surf->flags & RADEON_SURF_Z_OR_SBUFFER) && surf->num_meta_levels) {
@@ -135,10 +135,10 @@ index 2ba24da..127e8c3 100644
           assert(is_dcc_supported_by_CB(info, surf->u.gfx9.swizzle_mode));
        if (AddrSurfInfoIn.flags.display && surf->modifier == DRM_FORMAT_MOD_INVALID) {
 diff --git a/src/amd/common/ac_surface.h b/src/amd/common/ac_surface.h
-index 6c94707..b681f34 100644
+index a26cf78..078ebb3 100644
 --- a/src/amd/common/ac_surface.h
 +++ b/src/amd/common/ac_surface.h
-@@ -556,6 +556,8 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
+@@ -563,6 +563,8 @@ bool ac_get_supported_modifiers(const struct radeon_info *info,
                                  unsigned *mod_count,
                                  uint64_t *mods);
  bool ac_modifier_has_dcc(uint64_t modifier);
@@ -148,23 +148,23 @@ index 6c94707..b681f34 100644
  bool ac_modifier_supports_dcc_image_stores(enum amd_gfx_level gfx_level, uint64_t modifier);
  bool ac_modifier_supports_video(const struct radeon_info *info, uint64_t modifier);
 diff --git a/src/amd/vulkan/radv_cmd_buffer.c b/src/amd/vulkan/radv_cmd_buffer.c
-index 4f81a40..4bc3860 100644
+index 93f376d..0d02603 100644
 --- a/src/amd/vulkan/radv_cmd_buffer.c
 +++ b/src/amd/vulkan/radv_cmd_buffer.c
-@@ -17729,6 +17729,11 @@ radv_handle_color_image_transition(struct radv_cmd_buffer *cmd_buffer, struct ra
+@@ -17663,6 +17663,11 @@ radv_get_image_transition(const struct radv_device *device, const struct radv_im
     if (!radv_image_has_cmask(image) && !radv_image_has_fmask(image) && !radv_dcc_enabled(image, range->baseMipLevel))
-       return;
+       return t;
  
 +   /* BC-250 Kyty DCC import: the DCC metadata is the PS5 title's, live. The image is read-only, so
 +    * it stays compressed in every layout; an UNDEFINED transition must not write clear codes. */
 +   if (image->bc250_kyty_dcc)
-+      return;
++      return t;
 +
-    if (src_layout == VK_IMAGE_LAYOUT_UNDEFINED || src_layout == VK_IMAGE_LAYOUT_ZERO_INITIALIZED_EXT) {
-       radv_init_color_image_metadata(cmd_buffer, image, src_layout, dst_layout, src_queue_mask, dst_queue_mask, range);
-       return;
+    if (init) {
+       t.init = true;
+       return t;
 diff --git a/src/amd/vulkan/radv_device.c b/src/amd/vulkan/radv_device.c
-index c9d122f..34c9224 100644
+index 6160590..34b2dcf 100644
 --- a/src/amd/vulkan/radv_device.c
 +++ b/src/amd/vulkan/radv_device.c
 @@ -2263,7 +2263,13 @@ radv_GetImageMemoryRequirements2(VkDevice _device, const VkImageMemoryRequiremen
@@ -183,7 +183,7 @@ index c9d122f..34c9224 100644
  
        size = image->planes[plane].surface.total_size;
 diff --git a/src/amd/vulkan/radv_formats.c b/src/amd/vulkan/radv_formats.c
-index 6ac5702..8d55ed8 100644
+index 8f8d182..6afd6fd 100644
 --- a/src/amd/vulkan/radv_formats.c
 +++ b/src/amd/vulkan/radv_formats.c
 @@ -662,6 +662,15 @@ radv_get_modifier_flags(struct radv_physical_device *pdev, VkFormat format, uint
@@ -258,10 +258,10 @@ index 6ac5702..8d55ed8 100644
     for (unsigned i = 0; i < mod_count; ++i) {
        VkFormatFeatureFlags2 features = radv_get_modifier_flags(pdev, format, mods[i], format_props);
 diff --git a/src/amd/vulkan/radv_image.c b/src/amd/vulkan/radv_image.c
-index cab5904..84090b5 100644
+index cee3391..26d8ceb 100644
 --- a/src/amd/vulkan/radv_image.c
 +++ b/src/amd/vulkan/radv_image.c
-@@ -1315,6 +1315,14 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
+@@ -1339,6 +1339,14 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
  
           offset = mod_info->pPlaneLayouts[plane].offset;
           stride = mod_info->pPlaneLayouts[plane].rowPitch / image->planes[plane].surface.bpe;
@@ -276,7 +276,7 @@ index cab5904..84090b5 100644
        } else {
           offset = image->disjoint ? 0 : align64(image->size, 1ull << image->planes[plane].surface.alignment_log2);
           stride = 0; /* 0 means no override */
-@@ -1331,6 +1339,13 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
+@@ -1355,6 +1363,13 @@ radv_image_create_layout(struct radv_device *device, struct radv_image_create_in
              return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
  
           for (unsigned i = 1; i < mem_planes; ++i) {
@@ -290,7 +290,7 @@ index cab5904..84090b5 100644
              if (ac_surface_get_plane_offset(pdev->info.gfx_level, &image->planes[plane].surface, i, 0) !=
                  mod_info->pPlaneLayouts[i].offset)
                 return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
-@@ -1368,7 +1383,8 @@ radv_destroy_image(struct radv_device *device, const VkAllocationCallbacks *pAll
+@@ -1392,7 +1407,8 @@ radv_destroy_image(struct radv_device *device, const VkAllocationCallbacks *pAll
     struct radv_physical_device *pdev = radv_device_physical(device);
     struct radv_instance *instance = radv_physical_device_instance(pdev);
  
@@ -300,7 +300,7 @@ index cab5904..84090b5 100644
        radv_bo_destroy(device, &image->vk.base, image->bindings[0].bo);
  
  #ifdef VK_USE_PLATFORM_ANDROID_KHR
-@@ -1530,6 +1546,10 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+@@ -1554,6 +1570,10 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
        modifier = explicit_mod->drmFormatModifier;
     }
  
@@ -311,7 +311,7 @@ index cab5904..84090b5 100644
     if ((image->vk.external_handle_types & VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID) ||
         vk_image_is_android_native_buffer_alias(&image->vk)) {
  #ifdef VK_USE_PLATFORM_ANDROID_KHR
-@@ -1554,7 +1574,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
+@@ -1578,7 +1598,8 @@ radv_image_create(VkDevice _device, const struct radv_image_create_info *create_
        return result;
     }
  
@@ -321,7 +321,7 @@ index cab5904..84090b5 100644
        image->alignment = MAX2(image->alignment, 4096);
        image->size = align64(image->size, image->alignment);
     }
-@@ -1872,7 +1893,7 @@ radv_CreateImage(VkDevice _device, const VkImageCreateInfo *pCreateInfo, const V
+@@ -1893,7 +1914,7 @@ radv_CreateImage(VkDevice _device, const VkImageCreateInfo *pCreateInfo, const V
  
     struct radv_image *image = radv_image_from_handle(*pImage);
  
@@ -330,7 +330,7 @@ index cab5904..84090b5 100644
        result = radv_image_create_sparse_bo(device, pCreateInfo, image);
        if (result != VK_SUCCESS) {
           radv_destroy_image(device, pAllocator, image);
-@@ -1960,6 +1981,27 @@ radv_BindImageMemory2(VkDevice _device, uint32_t bindInfoCount, const VkBindImag
+@@ -1981,6 +2002,27 @@ radv_BindImageMemory2(VkDevice _device, uint32_t bindInfoCount, const VkBindImag
  #endif
        assert(mem);
  
@@ -358,7 +358,7 @@ index cab5904..84090b5 100644
        const VkBindImagePlaneMemoryInfo *plane_info = NULL;
        uint32_t bind_idx = 0;
  
-@@ -2028,6 +2070,8 @@ radv_GetImageSubresourceLayout2(VkDevice _device, VkImage _image, const VkImageS
+@@ -2049,6 +2091,8 @@ radv_GetImageSubresourceLayout2(VkDevice _device, VkImage _image, const VkImageS
        pLayout->subresourceLayout.arrayPitch = 0;
        pLayout->subresourceLayout.depthPitch = 0;
        pLayout->subresourceLayout.size = ac_surface_get_plane_size(surface, mem_plane_id);
@@ -368,7 +368,7 @@ index cab5904..84090b5 100644
        uint64_t level_offset = surface->is_linear ? surface->u.gfx9.offset[level] : 0;
  
 diff --git a/src/amd/vulkan/radv_image.h b/src/amd/vulkan/radv_image.h
-index eb0db34..8ea510d 100644
+index dba5472..3641308 100644
 --- a/src/amd/vulkan/radv_image.h
 +++ b/src/amd/vulkan/radv_image.h
 @@ -77,6 +77,15 @@ struct radv_image {
@@ -387,7 +387,7 @@ index eb0db34..8ea510d 100644
     struct radv_image_plane planes[0];
  };
  
-@@ -165,6 +174,21 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
+@@ -190,6 +199,21 @@ radv_image_compress_dcc_on_image_stores(const struct radv_device *device, const
  /**
   * Return whether the image has CB metadata.
   */
@@ -410,10 +410,10 @@ index eb0db34..8ea510d 100644
  radv_image_has_CB_metadata(const struct radv_image *image)
  {
 diff --git a/src/amd/vulkan/radv_physical_device.c b/src/amd/vulkan/radv_physical_device.c
-index 54dcd64..b42152d 100644
+index f4633e4..b9d82d9 100644
 --- a/src/amd/vulkan/radv_physical_device.c
 +++ b/src/amd/vulkan/radv_physical_device.c
-@@ -2801,6 +2801,9 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
+@@ -2805,6 +2805,9 @@ radv_physical_device_try_create(struct radv_instance *instance, drmDevicePtr drm
     memcpy(&pdev->info, &winsys_info.base, sizeof(pdev->info));
     /* RADV_BC250_DCC_32B: the BC-250 reports as an APU but its memory is GDDR6 (32B minimum request). */
     pdev->info.bc250_dcc_32b = pdev->info.family == CHIP_GFX1013 && radv_dm_bool("RADV_BC250_DCC_32B", false);
