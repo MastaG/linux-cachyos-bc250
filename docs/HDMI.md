@@ -287,8 +287,34 @@ echo 1 | sudo tee /sys/module/amdgpu/parameters/bc250_pcon_frl_bpc
 ```
 
 The TV's info screen should then show RGB 10b and an FRL link (e.g. 4L8) at 4K60.
-Off by default: the adapter then has to train FRL at a rate the TV accepts. If 4K60
-goes black with it on, drop the parameter; 8 bpc over TMDS is back.
+
+To keep it across reboots, add this to your kernel command line:
+
+```
+amdgpu.bc250_pcon_frl_bpc=1
+```
+
+`ls /sys/module/amdgpu/parameters/bc250_pcon_frl_bpc` shows whether your kernel has
+the option (kernel packages from 2026-12-21 on); `cat` on it shows whether it is on.
+
+**Off by default, and why.** With the option on, the adapter has to train FRL at a
+rate the TV (or AV receiver) accepts. The CH7218's stock firmware (07.00.54) picks
+6G x4 for this kind of mode, and behind a Denon AVR-S760H that gave a locked link
+but a black screen.
+
+**Workaround if 4K60 goes black:** turn the option off again. Without a picture, from
+SSH: `echo 0 | sudo tee /sys/module/amdgpu/parameters/bc250_pcon_frl_bpc`, then a mode
+change (switch the resolution or refresh rate, or replug the adapter). Remove it from the
+kernel command line too if you had added it there.
+8 bpc over TMDS is back, exactly as before. 4K120 is not affected either way.
+
+Tested by humdrum725 (who wrote the option, kernel PR #41): UGREEN CH7218 →
+Denon AVR-S760H → LG OLED B4, 4K60 HDR: "RGB 8b TM HDR10" without it, "RGB 10b 4L8
+HDR10" with it, FreeSync active. Reports from other adapter, receiver and TV
+combinations are welcome, working or black. humdrum725 is working on a custom
+CH7218 firmware based on 07.00.54 (VRR over HDMI, link stability, DSC with AV
+receivers, FRL rate fixes); once it is released we plan to ship and document it in
+`bc250-ch7218-fw` next to the images below.
 
 ---
 

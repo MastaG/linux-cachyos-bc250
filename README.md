@@ -936,6 +936,10 @@ Each of these is genuinely optional; the defaults are fine.
   off by default; lets a compositor send HDR10+ per-frame metadata to an HDR10+
   TV through a DP→HDMI 2.1 adapter (`BC250_HDR10PLUS_VSIF` connector property,
   or a fixed payload with `amdgpu.bc250_hdr10plus_vsif`).
+- **[10-bit 4K60 through an FRL adapter](docs/HDMI.md#10-bit-4k60-through-an-frl-adapter-opt-in)** —
+  off by default; `amdgpu.bc250_pcon_frl_bpc=1` sends 4K60 HDR as 10 bpc over FRL
+  instead of 8 bpc over TMDS through a DP→HDMI 2.1 adapter. Can go black on some
+  adapter/receiver combinations: turn it off again and 8 bpc is back (by humdrum725).
 - **[Small VRAM carve-out in Game Mode](#call-for-testers-a-free-vram-carve-out-for-the-screen-bc250_dynamic_uma)** (`bc250-dynamic-uma-scanout.patch`) —
   off in the kernel, turned on once by `bc250-fixes` on 256/512 MiB carve-outs with Limine; with `amdgpu.bc250_dynamic_uma=1` and a carve-out of 1 GiB or less, application
   buffers go to GTT so a game cannot fill the memory the display scans out from (Gamescope aborting
