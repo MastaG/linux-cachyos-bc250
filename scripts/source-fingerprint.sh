@@ -484,6 +484,7 @@ case "$COMPONENT" in
                     "$ROOT_DIR"/scripts/check-mesa-source-sums.py \
                     "$ROOT_DIR"/scripts/pin-llvm-depends.py \
                     "$ROOT_DIR"/scripts/build-mesa-package.sh \
+                    "$ROOT_DIR"/scripts/mesa-rebuild-reason.txt \
                     "$ROOT_DIR"/scripts/check-fsr4-driver.py \
                     "$ROOT_DIR"/scripts/repo-package-helpers.sh
             } | sha256sum | awk '{print $1}'
@@ -503,6 +504,7 @@ case "$COMPONENT" in
                     "$ROOT_DIR"/scripts/check-mesa-source-sums.py \
                     "$ROOT_DIR"/scripts/pin-llvm-depends.py \
                     "$ROOT_DIR"/scripts/build-lib32-mesa-package.sh \
+                    "$ROOT_DIR"/scripts/mesa-rebuild-reason.txt \
                     "$ROOT_DIR"/scripts/check-fsr4-driver.py \
                     "$ROOT_DIR"/scripts/repo-package-helpers.sh
             } | sha256sum | awk '{print $1}'
@@ -528,6 +530,7 @@ case "$COMPONENT" in
                     "$ROOT_DIR"/scripts/prepare-mesa-git-pkgbuild.sh \
                     "$ROOT_DIR"/scripts/pin-llvm-depends.py \
                     "$ROOT_DIR"/scripts/build-mesa-git-package.sh \
+                    "$ROOT_DIR"/scripts/mesa-rebuild-reason.txt \
                     "$ROOT_DIR"/scripts/check-fsr4-driver.py \
                     "$ROOT_DIR"/scripts/repo-package-helpers.sh
             } | sha256sum | awk '{print $1}'

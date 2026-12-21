@@ -1,0 +1,4 @@
+# Changing this file rebuilds mesa, lib32-mesa and mesa-git (scripts/source-fingerprint.sh
+# hashes it). Their fingerprints otherwise only see CachyOS's PKGBUILDs and our patches, so a
+# library they link changing its soname under them does not rebuild them. Add a line per rebuild.
+2026-12-21 libdisplay-info 0.4 (soname .so.3 -> .so.4): RADV failed to load, Game Mode black (#42)
