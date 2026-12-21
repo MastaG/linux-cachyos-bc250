@@ -16,7 +16,17 @@ patches/linux-cachyos-rc/
 ```
 
 `patches/linux-cachyos` is applied to both `linux-cachyos-bc250` and `linux-cachyos-bore-bc250`, since `linux-cachyos` and `linux-cachyos-bore` are built from the same upstream source series.
-`patches/linux-cachyos-rc` is applied only to `linux-cachyos-rc-bc250`. The stable and BORE PKGBUILDs build `cachyos-7.3.1-1`; the RC set is regenerated against `cachyos-7.4-rc1-1` (2026-11-06).
+`patches/linux-cachyos-rc` is applied only to `linux-cachyos-rc-bc250`. The stable and BORE PKGBUILDs build `cachyos-7.4.0-1`; the RC set is regenerated against `cachyos-7.4-rc7-1` and stays there until 7.5-rc1.
+
+**Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
+to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
+`patches/linux-cachyos` is now a copy of the 7.4-rc7 set: all forty-six patches apply to a
+clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
+`0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
+moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
+The patched amdgpu/amdkfd, display, hwmon, ccp and mm code compiles with CI's clang toolchain
+against CachyOS's 7.4.0 config. `patches/linux-cachyos-rc` is left as it is until CachyOS
+ships 7.5-rc1. Not run on a board. The 7.3 notes below are history.
 
 **Rebasing onto 7.3.8 (2026-12-07).** `cachyos-7.3.8-1` brings upstream `566ed98e48be`
 ("drm/amdgpu: fix TLB invalidation fence handling v4", in 7.4 since rc3): the TLB-flush fence
@@ -84,13 +94,14 @@ compares the two directories by patch *content name* (ignoring the `NNNN-`
 number) and asserts the shared ones are byte-identical in substance — the
 files touched and the lines changed — and that any patch existing in only one
 set is on an explicit, reasoned allow-list (empty since the 7.3 bump). A patch that does
-something different on purpose in the two series (`0007` and `0019` since 7.4-rc1, `0030` because 7.4 has callers 7.3 lacks) is on a
-second allow-list with the reason. A patch added to one set and forgotten in the other
+something different on purpose in the two series is on a
+second allow-list with the reason (empty since the stable set moved to 7.4.0; it held
+`0019`, `0030`, `0032` and others while stable was on 7.3). A patch added to one set and forgotten in the other
 fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.3.1). The RC kernel carries the same patches under the same numbers, regenerated for 7.4:
+The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers:
 
 ```text
 0001-bc250-8core-metrics.patch

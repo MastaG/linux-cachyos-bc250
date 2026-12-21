@@ -50,7 +50,7 @@ diff --git a/include/uapi/linux/kfd_ioctl.h b/include/uapi/linux/kfd_ioctl.h
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c b/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c
-@@ -2942,7 +2942,8 @@
+@@ -3095,7 +3095,8 @@
  			alternate_aperture_size,
  			misc_process_properties);
  
@@ -103,7 +103,7 @@ diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager_v10.c b/drivers
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
-@@ -620,6 +620,23 @@
+@@ -633,6 +633,23 @@
  #define AMDGPU_VM_BC250_FLUSH_TIMEOUT_SHIFT	16
  #define AMDGPU_VM_BC250_FLUSH_OUT_CREDITED	(1ULL << 62)
  #define AMDGPU_VM_BC250_FLUSH_OUT_WAITED	(1ULL << 63)
@@ -130,7 +130,7 @@ diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -491,6 +491,9 @@
+@@ -420,6 +420,9 @@
  	 * entity run in order. What AMDGPU_VM_OP_BC250_FLUSH waits for. Only
  	 * changes under the root PD reservation. */
  	struct dma_fence	*bc250_last_pt[2];
@@ -140,8 +140,8 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
  
  	/* Memory partition number, -1 means any partition */
  	int8_t			mem_id;
-@@ -504,6 +507,8 @@
- 	struct amdgpu_vmid_mgr			id_mgr[AMDGPU_MAX_VMHUBS];
+@@ -433,6 +436,8 @@
+ 	struct amdgpu_kq_vmid_mgr		id_mgr[AMDGPU_MAX_VMHUBS];
  	unsigned int				first_kfd_vmid;
  	bool					concurrent_flush;
 +	/* BC-250: GFX-hub VMIDs whose SH_MEM_CONFIG alignment mode is DWORD (AMDGPU_VM_OP_BC250_ALIGN) */
@@ -149,7 +149,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
  
  	uint64_t				max_pfn;
  	uint32_t				max_level;
-@@ -785,4 +790,6 @@
+@@ -652,4 +657,6 @@
  #define amdgpu_vm_bo_va_for_each_invalid_mapping(bo_va, mapping) \
  		list_for_each_entry(mapping, &(bo_va)->invalids, list)
  
@@ -159,7 +159,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1253,6 +1253,53 @@
+@@ -1279,6 +1279,53 @@
   *
   * Returns 0 or a negative errno (see the uapi).
   */
@@ -170,7 +170,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
 +static int amdgpu_vm_bc250_align(struct amdgpu_device *adev, struct amdgpu_vm *vm,
 +				 u32 flags, u64 *out)
 +{
-+	struct amdgpu_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[AMDGPU_GFXHUB(0)];
++	struct amdgpu_kq_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[AMDGPU_GFXHUB(0)];
 +	unsigned int vmid = 0;
 +	int r;
 +
@@ -213,7 +213,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  			  u32 flags, u64 *out)
  {
-@@ -3131,6 +3178,7 @@
+@@ -3194,6 +3241,7 @@
  	vm->generation = amdgpu_vm_generation(adev, NULL);
  
  	mutex_init(&vm->eviction_lock);
@@ -221,7 +221,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  	vm->evicting = false;
  	vm->tlb_fence_context = dma_fence_context_alloc(1);
  
-@@ -3314,9 +3362,11 @@
+@@ -3433,9 +3481,11 @@
  
  	dma_fence_put(vm->last_update);
  
@@ -233,7 +233,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	ttm_lru_bulk_move_fini(&adev->mman.bdev, &vm->lru_bulk_move);
  
-@@ -3409,6 +3459,13 @@
+@@ -3535,6 +3585,13 @@
  		args->out.flags = out;
  		return r;
  	}
@@ -247,7 +247,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu
  
  	/* No valid flags defined yet */
  	if (args->in.flags)
-@@ -3419,7 +3476,10 @@
+@@ -3545,7 +3602,10 @@
  		/* We only have requirement to reserve vmid from gfxhub */
  		return amdgpu_vmid_alloc_reserved(adev, vm, AMDGPU_GFXHUB(0));
  	case AMDGPU_VM_OP_UNRESERVE_VMID:
@@ -269,7 +269,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu
  #include <linux/pci.h>
  #include <linux/kstrtox.h>
  #include <linux/slab.h>
-@@ -109,6 +110,52 @@
+@@ -109,6 +110,53 @@
  {
  	return bc250_gfx_queues >= 2 && amdgpu_async_gfx_ring && adev->pdev->device == BC250_PCI_DEVICE_ID_GFX;
  }
@@ -289,7 +289,8 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu
 +		return -EOPNOTSUPP;
 +	if (!vmid)
 +		return 0;
-+	if (vmid >= adev->vm_manager.id_mgr[AMDGPU_GFXHUB(0)].num_ids)
++	if (vmid >= AMDGPU_NUM_VMID ||
++	    !test_bit(vmid, adev->vm_manager.id_mgr[AMDGPU_GFXHUB(0)].vmid_mask))
 +		return -EINVAL;
 +
 +	mutex_lock(&adev->srbm_mutex);
@@ -322,9 +323,9 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu
  #define GFX10_MEC_HPD_SIZE	2048
  
  #define F32_CE_PROGRAM_RAM_SIZE		65536
-@@ -5421,8 +5468,11 @@
+@@ -5425,8 +5473,11 @@
  	mutex_lock(&adev->srbm_mutex);
- 	for (i = 0; i < adev->vm_manager.id_mgr[AMDGPU_GFXHUB(0)].num_ids; i++) {
+ 	for_each_vmid_and_zero(i, adev, AMDGPU_GFXHUB(0)) {
  		nv_grbm_select(adev, 0, 0, 0, i);
 -		/* CP and shaders */
 -		WREG32_SOC15(GC, 0, mmSH_MEM_CONFIG, DEFAULT_SH_MEM_CONFIG);

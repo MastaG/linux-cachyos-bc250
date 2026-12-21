@@ -29,17 +29,11 @@ in pan frames, no GPU faults or hangs over ~350,000 deferred updates.
 Frame times did not improve (the pan frames are slow for other reasons),
 so it stays opt-in in userspace.
 ---
- drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c | 19 +++++++++-
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c  | 50 +++++++++++++++++++++++++
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h  |  7 ++++
- include/uapi/drm/amdgpu_drm.h           |  3 ++
- 4 files changed, 77 insertions(+), 2 deletions(-)
-
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index e1d5e993e..ebfd4d4be 100644
+index 9f4ffd9..21a56bf 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -361,6 +361,8 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
+@@ -379,6 +379,8 @@ static void amdgpu_gem_object_close(struct drm_gem_object *obj,
  	if (unlikely(r < 0) && !drm_dev_is_unplugged(adev_to_drm(adev)))
  		dev_err(adev->dev, "failed to clear page "
  			"tables on GEM object close (%ld)\n", r);
@@ -48,7 +42,7 @@ index e1d5e993e..ebfd4d4be 100644
  	if (r || !fence)
  		goto out_tlb;
  
-@@ -853,6 +855,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+@@ -882,6 +884,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
  	return fence;
  }
  
@@ -62,7 +56,7 @@ index e1d5e993e..ebfd4d4be 100644
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
-@@ -860,9 +869,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -889,9 +898,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  		AMDGPU_VM_EXPLICIT_SYNC | AMDGPU_VM_DELAY_UPDATE |
  		AMDGPU_VM_PAGE_READABLE | AMDGPU_VM_PAGE_WRITEABLE |
  		AMDGPU_VM_PAGE_EXECUTABLE | AMDGPU_VM_MTYPE_MASK |
@@ -75,7 +69,7 @@ index e1d5e993e..ebfd4d4be 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -993,6 +1003,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1028,6 +1038,10 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	if (r)
  		goto error;
  
@@ -86,7 +80,7 @@ index e1d5e993e..ebfd4d4be 100644
  	switch (args->operation) {
  	case AMDGPU_VA_OP_MAP:
  		r = amdgpu_vm_bo_map(&update_ctx, bo_va, args->va_address,
-@@ -1047,6 +1061,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+@@ -1082,6 +1096,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  	}
  
  error:
@@ -95,10 +89,10 @@ index e1d5e993e..ebfd4d4be 100644
  	if (timeline_syncobj)
  		drm_syncobj_put(timeline_syncobj);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 9b7d8fe8d..b84a7d41a 100644
+index d51321a..7c28f9e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1194,6 +1194,42 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
+@@ -1192,6 +1192,42 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  	return r;
  }
  
@@ -118,7 +112,7 @@ index 9b7d8fe8d..b84a7d41a 100644
 +	if (!vm->bc250_flush_owed)
 +		return;
 +
-+	/* The flush sequence lives in a fence chain since 7.3.10: without a
++	/* The flush sequence lives in a fence chain since 7.4-rc7: without a
 +	 * node there is nothing to advance, so the flush stays owed and the
 +	 * next locked update of the VM pays it.
 +	 */
@@ -132,16 +126,16 @@ index 9b7d8fe8d..b84a7d41a 100644
 +	/* Only for the eviction lock amdgpu_vm_tlb_flush() wants held; no
 +	 * page table is touched, so an eviction in progress does not matter.
 +	 */
-+	amdgpu_vm_eviction_lock(vm);
++	amdgpu_vm_begin_critical(&params);
 +	vm->bc250_flush_owed = false;
 +	amdgpu_vm_tlb_flush(&params, chain, vm->last_update);
-+	amdgpu_vm_eviction_unlock(vm);
++	amdgpu_vm_end_critical(&params);
 +}
 +
  /**
   * amdgpu_vm_update_range - update a range in the vm page table
   *
-@@ -1334,11 +1370,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1332,11 +1368,25 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		start = tmp;
  	}
  
@@ -168,10 +162,10 @@ index 9b7d8fe8d..b84a7d41a 100644
  		chain = NULL;
  	}
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 57c5c1e60..8577d17ce 100644
+index efe19f5..93065e5 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -480,6 +480,12 @@ struct amdgpu_vm {
+@@ -409,6 +409,12 @@ struct amdgpu_vm {
  	/* Flag to indicate if VM needs a TLB fence (KFD or KGD) */
  	bool			need_tlb_fence;
  
@@ -184,7 +178,7 @@ index 57c5c1e60..8577d17ce 100644
  	/* Memory partition number, -1 means any partition */
  	int8_t			mem_id;
  
-@@ -552,6 +558,7 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+@@ -487,6 +493,7 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
  		     bool *emit_gds_needed);
  int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  			  struct amdgpu_vm *vm, bool immediate);
@@ -193,10 +187,10 @@ index 57c5c1e60..8577d17ce 100644
  			  struct dma_fence **fence);
  int amdgpu_vm_delayed_free(struct amdgpu_device *adev, struct amdgpu_vm *vm);
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index e6819e615..608bceaf0 100644
+index 372b185..a981c78 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
-@@ -904,6 +904,9 @@ struct drm_amdgpu_gem_list_handles_entry {
+@@ -917,6 +917,9 @@ struct drm_amdgpu_gem_list_handles_entry {
  #define AMDGPU_VM_PAGE_NOALLOC		(1 << 9)
  /* Bypass implicit synchronization for VM updates*/
  #define AMDGPU_VM_EXPLICIT_SYNC		(1 << 10)

@@ -22,14 +22,17 @@ until it is remapped).
 
 Measured in a dense scene on 7.3.7, 2 MiB on vs off in the same session:
 L2 dTLB page walks ~27M/s to ~10M/s, guest frame 0.3 to 0.8 ms faster.
+
+The 7.4 version holds a runtime-PM reference around the 2 MiB fault, as
+7.4's amdgpu_gem_fault() does around the 4 KiB one.
 ---
- drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c | 175 +++++++++++++++++++++++-
- 1 file changed, 173 insertions(+), 2 deletions(-)
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c | 177 +++++++++++++++++++++++-
+ 1 file changed, 175 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -132,6 +132,10 @@
+@@ -133,6 +133,10 @@
  MODULE_PARM_DESC(bc250_fault_prefault,
  		 "Pages one CPU fault on a GEM mapping maps (1-512, default 16 = TTM's; 512 maps 2 MiB, experimental)");
  
@@ -40,7 +43,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgp
  static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
  {
  	struct ttm_buffer_object *bo = vmf->vma->vm_private_data;
-@@ -150,8 +154,18 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
+@@ -153,8 +157,18 @@
  			goto unlock;
  		}
  
@@ -59,9 +62,9 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgp
 +#endif
 +		ret = ttm_bo_vm_fault_reserved(vmf, vmf->vma->vm_page_prot, num);
  
+ 		pm_runtime_put_noidle(ddev->dev);
  		drm_dev_exit(idx);
- 	} else {
-@@ -165,8 +179,209 @@
+@@ -169,8 +183,211 @@
  	return ret;
  }
  
@@ -249,8 +252,10 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgp
 +	}
 +	ret = VM_FAULT_FALLBACK;
 +	if (drm_dev_enter(ddev, &idx)) {
++		pm_runtime_get_noresume(ddev->dev);
 +		if (!amdgpu_bo_fault_reserve_notify(bo))
 +			ret = amdgpu_gem_huge_fault_reserved(vmf, bo);
++		pm_runtime_put_noidle(ddev->dev);
 +		drm_dev_exit(idx);
 +	}
 +	dma_resv_unlock(bo->base.resv);
@@ -286,9 +291,9 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h b/drivers/gpu/drm/amd/amdgp
 +
  #endif
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
---- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.083426398 +0400
-+++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.083524349 +0400
-@@ -49,6 +49,7 @@
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.092529288 +0400
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c	2026-12-12 22:05:30.092684856 +0400
+@@ -48,6 +48,7 @@
  #include <linux/vga_switcheroo.h>
  #include <linux/efi.h>
  #include "amdgpu.h"
@@ -296,7 +301,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/am
  #include "amdgpu_trace.h"
  #include "amdgpu_i2c.h"
  #include "atom.h"
-@@ -4317,6 +4318,7 @@
+@@ -4311,6 +4312,7 @@
  
  	adev->shutdown = true;
  

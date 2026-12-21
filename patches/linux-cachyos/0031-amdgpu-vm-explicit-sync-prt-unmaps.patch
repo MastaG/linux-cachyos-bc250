@@ -1,4 +1,4 @@
-From e613ce4507f8fab80b61246d08b4b0c90f82ccbf Mon Sep 17 00:00:00 2001
+From bf35b11e05704fd106022a7f301a6199a0ab1911 Mon Sep 17 00:00:00 2001
 From: Natalie Vock <nat@pixelcluster.dev>
 Date: Wed, 12 Aug 2026 13:25:59 +0200
 Subject: [PATCH 2/2] [FROM-ML] drm/amdgpu: Implement explicit sync for PRT
@@ -21,7 +21,7 @@ Link: https://lore.kernel.org/amd-gfx/20260529-prt-explicit-sync-v1-2-9f1c60955c
 (cherry picked from commit d050859eb3b4990a56f69f2473d42a21ac585b99)
 ---
 Backport note (linux-cachyos-bc250): Valve's linux-neptune 7.2 carry
-(d050859eb3b4), unchanged apart from context; ported to 7.3. Patch 3/3
+(d050859eb3b4), unchanged apart from context; ported to 7.4. Patch 3/3
 of the series (KMS minor bump to 3.65) is left out: KytyPS5-Native probes
 the flag with an AMDGPU_VA_OP_CLEAR, and the minor number is upstream's.
 
@@ -32,10 +32,10 @@ the flag with an AMDGPU_VA_OP_CLEAR, and the minor number is upstream's.
  4 files changed, 53 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 0bf5c5e5063f..8872bd0767a0 100644
+index 6607989bf..0edcde337 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -848,12 +848,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
+@@ -885,12 +885,13 @@ amdgpu_gem_va_update_vm(struct amdgpu_vm_update_ctx *ctx,
  int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
  			  struct drm_file *filp)
  {
@@ -52,8 +52,8 @@ index 0bf5c5e5063f..8872bd0767a0 100644
  
  	struct drm_amdgpu_gem_va *args = data;
  	struct drm_gem_object *gobj;
-@@ -931,6 +932,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
- 	}
+@@ -974,6 +975,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
+ 		goto error_put_gobj;
  
  	amdgpu_vm_update_ctx_init(&update_ctx, adev, &fpriv->vm);
 +	update_ctx.explicit_sync_unmap = args->flags & AMDGPU_VM_EXPLICIT_SYNC;
@@ -61,10 +61,10 @@ index 0bf5c5e5063f..8872bd0767a0 100644
  	/* Add input syncobj fences (if any) for synchronization. */
  	r = amdgpu_gem_add_input_fence(filp, &update_ctx,
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 8ac20db620fd..58d204fbc08d 100644
+index 9f75e472a..cca9d2a5e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -400,6 +400,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
+@@ -388,6 +388,37 @@ void amdgpu_vm_update_stats(struct amdgpu_vm_bo_base *base,
  	spin_unlock(&vm->stats_lock);
  }
  
@@ -102,7 +102,7 @@ index 8ac20db620fd..58d204fbc08d 100644
  /**
   * amdgpu_vm_update_ctx_ensure_unmap_synced - VM update sync helper
   * @ctx: context for updating the VM
-@@ -416,11 +447,13 @@ int amdgpu_vm_update_ctx_ensure_unmap_synced(struct amdgpu_vm_update_ctx *ctx)
+@@ -404,11 +435,13 @@ int amdgpu_vm_update_ctx_ensure_unmap_synced(struct amdgpu_vm_update_ctx *ctx)
  
  	/*
  	 * Implicitly sync to command submissions in the same VM before
@@ -118,7 +118,7 @@ index 8ac20db620fd..58d204fbc08d 100644
  	if (r)
  		return r;
  
-@@ -2077,7 +2110,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2091,7 +2124,7 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
  	if (valid)
@@ -127,7 +127,7 @@ index 8ac20db620fd..58d204fbc08d 100644
  	else
  		amdgpu_vm_free_mapping(ctx->adev, vm, mapping,
  				       bo_va->last_pt_update);
-@@ -2101,6 +2134,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2115,6 +2148,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  				uint64_t saddr, uint64_t size)
  {
  	struct amdgpu_bo_va_mapping *before, *after, *tmp, *next;
@@ -135,7 +135,7 @@ index 8ac20db620fd..58d204fbc08d 100644
  	LIST_HEAD(removed);
  	uint64_t eaddr;
  	int r;
-@@ -2159,8 +2193,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2173,8 +2207,9 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(tmp, next, &removed, list) {
  		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
@@ -146,7 +146,7 @@ index 8ac20db620fd..58d204fbc08d 100644
  		trace_amdgpu_vm_bo_unmap(NULL, tmp);
  	}
  
-@@ -2288,9 +2323,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2313,9 +2348,10 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(mapping, next, &bo_va->valids, list) {
  		list_del(&mapping->list);
  		amdgpu_vm_it_remove(mapping, &vm->va);
@@ -159,10 +159,10 @@ index 8ac20db620fd..58d204fbc08d 100644
  	list_for_each_entry_safe(mapping, next, &bo_va->invalids, list) {
  		list_del(&mapping->list);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 7963a08597f9..f07ce12b7107 100644
+index bc6a4f5b0..d37bd60de 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -293,6 +293,8 @@ struct amdgpu_vm_update_ctx {
+@@ -295,6 +295,8 @@ struct amdgpu_vm_update_ctx {
  	 * i.e. all previous submissions in the VM are waited on.
  	 */
  	bool unmap_synced;
@@ -170,8 +170,8 @@ index 7963a08597f9..f07ce12b7107 100644
 +	bool explicit_sync_unmap;
  };
  
- /**
-@@ -659,6 +661,9 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
+ struct amdgpu_vm_fault_info {
+@@ -578,6 +580,9 @@ int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
  
  bool amdgpu_vm_is_bo_always_valid(struct amdgpu_vm *vm, struct amdgpu_bo *bo);
  
@@ -182,10 +182,10 @@ index 7963a08597f9..f07ce12b7107 100644
  
  /**
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 42a5fa8ad6b0..e6819e61539f 100644
+index 29009f6aa..372b18581 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
-@@ -902,6 +902,8 @@ struct drm_amdgpu_gem_list_handles_entry {
+@@ -915,6 +915,8 @@ struct drm_amdgpu_gem_list_handles_entry {
  #define AMDGPU_VM_MTYPE_RW		(5 << 5)
  /* don't allocate MALL */
  #define AMDGPU_VM_PAGE_NOALLOC		(1 << 9)

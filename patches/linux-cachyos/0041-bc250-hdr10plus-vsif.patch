@@ -1,6 +1,6 @@
-From f6e98ca7cb00994c6fec9831c91670d76c3c60de Mon Sep 17 00:00:00 2001
+From b8f9083f176259f8b25f360e9115d2e128bca21e Mon Sep 17 00:00:00 2001
 From: van-i0 <21044495+van-i0@users.noreply.github.com>
-Date: Wed, 9 Dec 2026 19:05:40 +0100
+Date: Wed, 9 Dec 2026 19:05:41 +0100
 Subject: [PATCH] drm/amd/display: Send HDR10+ dynamic metadata (VSIF) per
  frame over DP
 
@@ -62,7 +62,7 @@ Signed-off-by: van-i0 <21044495+van-i0@users.noreply.github.com>
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -1287,6 +1287,7 @@
+@@ -1323,6 +1323,7 @@
  		amdgpu_dm_ism_force_full_power(&adev->dm);
  
  	amdgpu_dm_destroy_drm_device(&adev->dm);
@@ -70,7 +70,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
  
  #if defined(CONFIG_DRM_AMD_SECURE_DISPLAY)
  	if (adev->dm.secure_display_ctx.crtc_ctx) {
-@@ -5685,6 +5686,23 @@
+@@ -5804,6 +5805,23 @@
  		hdr_changed =
  			!drm_connector_atomic_hdr_metadata_equal(old_con_state, new_con_state);
  
@@ -94,7 +94,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
  		if (!scaling_changed && !abm_changed && !hdr_changed && !output_color_space_changed)
  			continue;
  
-@@ -6067,6 +6085,19 @@
+@@ -6187,6 +6205,19 @@
  			goto fail;
  
  		/*
@@ -117,7 +117,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
-@@ -749,6 +749,8 @@
+@@ -768,6 +768,8 @@
  	 * Buffer info for the boot time crc.
  	 */
  	struct dm_boot_time_crc_info boot_time_crc_info;
@@ -126,7 +126,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm
  };
  
  enum dsc_clock_force_state {
-@@ -1088,6 +1090,7 @@
+@@ -1121,6 +1123,7 @@
  	uint8_t abm_level;
  	int vcpi_slots;
  	uint64_t pbn;
@@ -137,7 +137,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -1814,6 +1814,13 @@
+@@ -1820,6 +1820,13 @@
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_detect);
  
@@ -151,7 +151,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  int amdgpu_dm_connector_atomic_set_property(struct drm_connector *connector,
  					    struct drm_connector_state *connector_state,
  					    struct drm_property *property,
-@@ -1875,6 +1882,24 @@
+@@ -1881,6 +1888,24 @@
  			dm_new_state->abm_level = val;
  		}
  		ret = 0;
@@ -176,7 +176,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	}
  
  	return ret;
-@@ -1925,6 +1950,9 @@
+@@ -1931,6 +1956,9 @@
  			*val = (dm_state->abm_level != ABM_LEVEL_IMMEDIATE_DISABLE) ?
  				dm_state->abm_level : 0;
  		ret = 0;
@@ -186,7 +186,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	}
  
  	return ret;
-@@ -1999,6 +2027,8 @@
+@@ -2005,6 +2033,8 @@
  	if (connector->state)
  		__drm_atomic_helper_connector_destroy_state(connector->state);
  
@@ -195,7 +195,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	kfree(old_state);
  
  	__drm_atomic_helper_connector_reset(connector, &state->base);
-@@ -2043,6 +2073,8 @@
+@@ -2048,6 +2078,8 @@
  	new_state->underscan_vborder = state->underscan_vborder;
  	new_state->vcpi_slots = state->vcpi_slots;
  	new_state->pbn = state->pbn;
@@ -204,7 +204,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	return &new_state->base;
  }
  EXPORT_IF_KUNIT(amdgpu_dm_connector_atomic_duplicate_state);
-@@ -2123,7 +2155,7 @@
+@@ -2128,7 +2160,7 @@
  	.fill_modes = drm_helper_probe_single_connector_modes,
  	.destroy = amdgpu_dm_connector_destroy,
  	.atomic_duplicate_state = amdgpu_dm_connector_atomic_duplicate_state,
@@ -213,7 +213,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	.atomic_set_property = amdgpu_dm_connector_atomic_set_property,
  	.atomic_get_property = amdgpu_dm_connector_atomic_get_property,
  	.late_register = amdgpu_dm_connector_late_register,
-@@ -3342,6 +3374,13 @@
+@@ -3364,6 +3396,13 @@
  	    connector_type == DRM_MODE_CONNECTOR_DisplayPort ||
  	    connector_type == DRM_MODE_CONNECTOR_eDP) {
  		drm_connector_attach_hdr_output_metadata_property(&aconnector->base);
@@ -228,7 +228,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  		if (!aconnector->mst_root) {
  			drm_connector_attach_vrr_capable_property(&aconnector->base);
 diff --git a/drivers/gpu/drm/amd/display/dc/core/dc_resource.c b/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
-index eb7331567..d17235210 100644
+index 7c2e473b4..edabd2449 100644
 --- a/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
 +++ b/drivers/gpu/drm/amd/display/dc/core/dc_resource.c
 @@ -23,6 +23,8 @@
@@ -240,7 +240,7 @@ index eb7331567..d17235210 100644
  #include "dm_services.h"
  
  #include "resource.h"
-@@ -5270,6 +5272,67 @@ struct clock_source *dc_resource_find_first_free_pll(
+@@ -5412,6 +5414,67 @@ struct clock_source *dc_resource_find_first_free_pll(
  	return NULL;
  }
  
@@ -308,7 +308,7 @@ index eb7331567..d17235210 100644
  void resource_build_info_frame(struct pipe_ctx *pipe_ctx)
  {
  	enum signal_type signal = SIGNAL_TYPE_NONE;
-@@ -5286,6 +5349,7 @@ void resource_build_info_frame(struct pipe_ctx *pipe_ctx)
+@@ -5428,6 +5491,7 @@ void resource_build_info_frame(struct pipe_ctx *pipe_ctx)
  	info->hfvsif.valid = false;
  	info->vtem.valid = false;
  	info->adaptive_sync.valid = false;
@@ -316,7 +316,7 @@ index eb7331567..d17235210 100644
  	signal = pipe_ctx->stream->signal;
  
  	if (pipe_ctx->stream->ctx->dc->res_pool->funcs->get_vstartup_for_pipe)
-@@ -5312,6 +5376,9 @@ void resource_build_info_frame(struct pipe_ctx *pipe_ctx)
+@@ -5454,6 +5518,9 @@ void resource_build_info_frame(struct pipe_ctx *pipe_ctx)
  		set_spd_info_packet(&info->spd, pipe_ctx->stream);
  
  		set_hdr_static_info_packet(&info->hdrsmd, pipe_ctx->stream);
@@ -327,10 +327,10 @@ index eb7331567..d17235210 100644
  										pipe_ctx->stream,
  										info,
 diff --git a/drivers/gpu/drm/amd/display/dc/dc_stream.h b/drivers/gpu/drm/amd/display/dc/dc_stream.h
-index 934ae381e..b8bd29da5 100644
+index fec5e7a84..b1cd6758f 100644
 --- a/drivers/gpu/drm/amd/display/dc/dc_stream.h
 +++ b/drivers/gpu/drm/amd/display/dc/dc_stream.h
-@@ -224,6 +224,8 @@ struct dc_stream_state {
+@@ -227,6 +227,8 @@ struct dc_stream_state {
  	struct dc_info_packet hdr_static_metadata;
  	PHYSICAL_ADDRESS_LOC dmdata_address;
  	bool   use_dynamic_meta;
@@ -340,7 +340,7 @@ index 934ae381e..b8bd29da5 100644
  	struct dc_transfer_func out_transfer_func;
  	struct colorspace_transform gamut_remap_matrix;
 diff --git a/drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_stream_encoder.c b/drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_stream_encoder.c
-index d913f065e..d97d8c094 100644
+index c937788d0..abab37223 100644
 --- a/drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_stream_encoder.c
 +++ b/drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_stream_encoder.c
 @@ -759,6 +759,16 @@ void enc1_stream_encoder_update_dp_info_packets(
@@ -393,7 +393,7 @@ index 755367506..805966526 100644
  
  void dcn10_stream_encoder_construct(
 diff --git a/drivers/gpu/drm/amd/display/dc/inc/hw/stream_encoder.h b/drivers/gpu/drm/amd/display/dc/inc/hw/stream_encoder.h
-index 2b95cb11e..890b725c5 100644
+index 5b8688b3a..8532a56e2 100644
 --- a/drivers/gpu/drm/amd/display/dc/inc/hw/stream_encoder.h
 +++ b/drivers/gpu/drm/amd/display/dc/inc/hw/stream_encoder.h
 @@ -102,6 +102,8 @@ struct encoder_info_frame {

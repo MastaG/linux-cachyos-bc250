@@ -36,7 +36,7 @@ build matches the installed module's symbols and parameters), UGREEN CH7218
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-@@ -258,6 +258,7 @@
+@@ -261,6 +261,7 @@
  extern int amdgpu_sg_display;
  extern int amdgpu_bc250_hdmi21;
  extern int amdgpu_bc250_ch7218_quirk;
@@ -47,7 +47,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/am
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -239,6 +239,7 @@
+@@ -244,6 +244,7 @@
  int amdgpu_sg_display = -1; /* auto */
  int amdgpu_bc250_hdmi21 = 1;
  int amdgpu_bc250_ch7218_quirk;
@@ -55,7 +55,7 @@ diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgp
  int amdgpu_bc250_ch7218_vrr;
  int amdgpu_bc250_pcon_force_dsc;
  int amdgpu_bc250_dynamic_uma;
-@@ -1024,6 +1025,24 @@
+@@ -1052,6 +1053,24 @@
  module_param_named(bc250_ch7218_quirk, amdgpu_bc250_ch7218_quirk, int, 0444);
  
  /**

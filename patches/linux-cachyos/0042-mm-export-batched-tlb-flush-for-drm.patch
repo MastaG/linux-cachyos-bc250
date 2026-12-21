@@ -46,6 +46,8 @@ installed; an amdgpu.ko with 0044 does not load on a kernel without it
 (unknown symbols). Not tried on other architectures: on arm64 a caller
 would have to flush before writing new entries over zapped ones
 (break-before-make); 0044 refuses to run there.
+7.4 port: the hugetlb test is vma_is_hugetlb() (is_vm_hugetlb_page() is gone); otherwise as on 7.3. Compile-tested on 7.4-rc5 only.
+
 ---
  include/linux/mm.h       |  3 +++
  include/linux/mm_types.h |  2 ++
@@ -54,10 +56,10 @@ would have to flush before writing new entries over zapped ones
  4 files changed, 77 insertions(+)
 
 diff --git a/include/linux/mm.h b/include/linux/mm.h
-index 1bfe2cd06..89e791809 100644
+index 040cff643..e17671223 100644
 --- a/include/linux/mm.h
 +++ b/include/linux/mm.h
-@@ -3281,6 +3281,9 @@ struct page *vm_normal_page_pud(struct vm_area_struct *vma, unsigned long addr,
+@@ -3441,6 +3441,9 @@ struct page *vm_normal_page_pud(struct vm_area_struct *vma, unsigned long addr,
  
  void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
  		  unsigned long size);
@@ -68,10 +70,10 @@ index 1bfe2cd06..89e791809 100644
  			   unsigned long size);
  /**
 diff --git a/include/linux/mm_types.h b/include/linux/mm_types.h
-index 44e663981..ba5ced048 100644
+index 1ed35d258..0d7680330 100644
 --- a/include/linux/mm_types.h
 +++ b/include/linux/mm_types.h
-@@ -1657,6 +1657,8 @@ extern void tlb_gather_mmu(struct mmu_gather *tlb, struct mm_struct *mm);
+@@ -1692,6 +1692,8 @@ extern void tlb_gather_mmu(struct mmu_gather *tlb, struct mm_struct *mm);
  extern void tlb_gather_mmu_fullmm(struct mmu_gather *tlb, struct mm_struct *mm);
  void tlb_gather_mmu_vma(struct mmu_gather *tlb, struct vm_area_struct *vma);
  extern void tlb_finish_mmu(struct mmu_gather *tlb);
@@ -81,10 +83,10 @@ index 44e663981..ba5ced048 100644
  struct vm_fault;
  
 diff --git a/mm/memory.c b/mm/memory.c
-index 84771f889..16234738c 100644
+index 05d350efc..8911fff66 100644
 --- a/mm/memory.c
 +++ b/mm/memory.c
-@@ -2419,6 +2419,40 @@ void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
+@@ -2383,6 +2383,40 @@ void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
  }
  EXPORT_SYMBOL_GPL(zap_special_vma_range);
  
@@ -115,7 +117,7 @@ index 84771f889..16234738c 100644
 +	if (!size || address + size < address ||
 +	    !range_in_vma(vma, address, address + size) ||
 +	    !(vma->vm_flags & (VM_PFNMAP | VM_MIXEDMAP)) ||
-+	    is_vm_hugetlb_page(vma))
++	    vma_is_hugetlb(vma))
 +		return;
 +
 +	zap_vma_range_batched(tlb, vma, address, size, NULL);
@@ -126,7 +128,7 @@ index 84771f889..16234738c 100644
  {
  	pgd_t *pgd;
 diff --git a/mm/mmu_gather.c b/mm/mmu_gather.c
-index edc1a03c3..2e30621cf 100644
+index fc547be33..670a5b990 100644
 --- a/mm/mmu_gather.c
 +++ b/mm/mmu_gather.c
 @@ -1,5 +1,7 @@
@@ -137,7 +139,7 @@ index edc1a03c3..2e30621cf 100644
  #include <linux/highmem.h>
  #include <linux/kernel.h>
  #include <linux/mmdebug.h>
-@@ -555,3 +557,39 @@ void tlb_finish_mmu(struct mmu_gather *tlb)
+@@ -535,3 +537,39 @@ void tlb_finish_mmu(struct mmu_gather *tlb)
  #endif
  	dec_tlb_flush_pending(tlb->mm);
  }
@@ -178,4 +180,5 @@ index edc1a03c3..2e30621cf 100644
 +}
 +EXPORT_SYMBOL_FOR_MODULES(tlb_finish_mmu_free, "amdgpu");
 -- 
-2.53.0
+2.52.0
+

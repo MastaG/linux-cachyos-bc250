@@ -22,7 +22,7 @@ diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/
 index eed7b2aeea86..60cca242f76b 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-@@ -1606,6 +1606,15 @@ static inline void kfd_flush_tlb(struct kfd_process_device *pdd)
+@@ -1617,6 +1617,15 @@ static inline void kfd_flush_tlb(struct kfd_process_device *pdd)
  	struct amdgpu_device *adev = pdd->dev->adev;
  	struct amdgpu_vm *vm = drm_priv_to_vm(pdd->drm_priv);
  

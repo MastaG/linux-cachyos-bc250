@@ -1,4 +1,4 @@
-From a2c169e4d66373135c07938484417e66aeb0e73f Mon Sep 17 00:00:00 2001
+From 820cf7d92654f4f4e980d6385a4ab4d4862916ce Mon Sep 17 00:00:00 2001
 From: MastaG <mastag@gmail.com>
 Date: Fri, 4 Dec 2026 13:45:00 +0100
 Subject: [PATCH] drm/amdgpu: BC-250 VM op to make page-table updates visible
@@ -51,9 +51,6 @@ dense driving, live A/B: gfx jobs went from 40-55 to about 1 per frame,
 ~700 ops per second at ~0.13 ms each, frames of 40 ms or more 12% -> 5%
 and p90 40.5 -> 37.4 ms with the credit (7% / 38.5 ms without it); no
 GPU faults or hangs.
-
-The 7.3 version walks the VMID manager by num_ids (7.3 has no
-vmid_mask) and puts the fences next to last_tlb_flush.
 ---
  drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h     |   8 +
  drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c      | 187 ++++++++++++++++++++
@@ -64,10 +61,10 @@ vmid_mask) and puts the fences next to last_tlb_flush.
  6 files changed, 285 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
-index 6ef99a61e..d73f714e8 100644
+index 89f1ee8..c0d18cc 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
-@@ -367,6 +367,14 @@ struct amdgpu_gmc {
+@@ -370,6 +370,14 @@ struct amdgpu_gmc {
  	bool flush_pasid_uses_kiq;
  
  	bool override_pte;
@@ -83,11 +80,11 @@ index 6ef99a61e..d73f714e8 100644
  
  #define amdgpu_gmc_emit_flush_gpu_tlb(r, vmid, addr) (r)->adev->gmc.gmc_funcs->emit_flush_gpu_tlb((r), (vmid), (addr))
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 7064c63b5..38cc8dbb8 100644
+index 5e5c297..cc2b6aa 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1230,6 +1230,181 @@ void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm)
- 	amdgpu_vm_eviction_unlock(vm);
+@@ -1228,6 +1228,181 @@ void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm)
+ 	amdgpu_vm_end_critical(&params);
  }
  
 +/*
@@ -201,10 +198,10 @@ index 7064c63b5..38cc8dbb8 100644
 +	seq = amdgpu_vm_tlb_seq(vm);
 +
 +	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
-+		struct amdgpu_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
++		struct amdgpu_kq_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
 +
 +		mutex_lock(&id_mgr->lock);
-+		for (vmid = 1; vmid < id_mgr->num_ids; vmid++)
++		for_each_set_bit(vmid, id_mgr->vmid_mask, AMDGPU_NUM_VMID)
 +			if (id_mgr->ids[vmid].owner == vm->immediate.fence_context)
 +				vmids[hub] |= BIT(vmid);
 +		mutex_unlock(&id_mgr->lock);
@@ -229,7 +226,7 @@ index 7064c63b5..38cc8dbb8 100644
 +
 +	if (mode >= 2) {
 +		for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
-+			struct amdgpu_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
++			struct amdgpu_kq_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
 +
 +			if (!vmids[hub])
 +				continue;
@@ -268,7 +265,7 @@ index 7064c63b5..38cc8dbb8 100644
  /**
   * amdgpu_vm_update_range - update a range in the vm page table
   *
-@@ -3003,6 +3178,10 @@ void amdgpu_vm_fini(struct amdgpu_device *adev, struct amdgpu_vm *vm)
+@@ -3074,6 +3249,10 @@ void amdgpu_vm_fini(struct amdgpu_device *adev, struct amdgpu_vm *vm)
  	dma_fence_put(vm->last_unlocked);
  	dma_fence_put(vm->last_seq_flush);
  	dma_fence_put(vm->last_tlb_inv);
@@ -279,7 +276,7 @@ index 7064c63b5..38cc8dbb8 100644
  
  	list_for_each_entry_safe(mapping, tmp, &vm->delayed_freed, list) {
  		if (mapping->flags & AMDGPU_VM_PAGE_PRT && prt_fini_needed) {
-@@ -3123,6 +3302,14 @@ int amdgpu_vm_ioctl(struct drm_device *dev, void *data, struct drm_file *filp)
+@@ -3201,6 +3380,14 @@ int amdgpu_vm_ioctl(struct drm_device *dev, void *data, struct drm_file *filp)
  	struct amdgpu_fpriv *fpriv = filp->driver_priv;
  	struct amdgpu_vm *vm = &fpriv->vm;
  
@@ -295,10 +292,10 @@ index 7064c63b5..38cc8dbb8 100644
  	if (args->in.flags)
  		return -EINVAL;
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-index 8577d17ce..95325da8a 100644
+index 93065e5..e14884e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h
-@@ -486,6 +486,12 @@ struct amdgpu_vm {
+@@ -415,6 +415,12 @@ struct amdgpu_vm {
  	bool			bc250_defer_flush;
  	bool			bc250_flush_owed;
  
@@ -311,7 +308,7 @@ index 8577d17ce..95325da8a 100644
  	/* Memory partition number, -1 means any partition */
  	int8_t			mem_id;
  
-@@ -559,6 +565,8 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
+@@ -494,6 +500,8 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
  int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
  			  struct amdgpu_vm *vm, bool immediate);
  void amdgpu_vm_bc250_settle(struct amdgpu_device *adev, struct amdgpu_vm *vm);
@@ -321,7 +318,7 @@ index 8577d17ce..95325da8a 100644
  			  struct dma_fence **fence);
  int amdgpu_vm_delayed_free(struct amdgpu_device *adev, struct amdgpu_vm *vm);
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
-index 77fb12477..f7cda4048 100644
+index f002b8a..e53af3e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
 @@ -125,8 +125,14 @@ static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
@@ -340,10 +337,10 @@ index 77fb12477..f7cda4048 100644
  
  	if (fence && !p->immediate) {
 diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
-index 97346e210..98ea479fa 100644
+index a99436b..ff24836 100644
 --- a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
-@@ -374,6 +374,48 @@ static void gmc_v10_0_flush_gpu_tlb(struct amdgpu_device *adev, uint32_t vmid,
+@@ -375,6 +375,48 @@ static void gmc_v10_0_flush_gpu_tlb(struct amdgpu_device *adev, uint32_t vmid,
  					   bc250_kfd_vmid);
  }
  
@@ -392,7 +389,7 @@ index 97346e210..98ea479fa 100644
  /**
   * gmc_v10_0_flush_gpu_tlb_pasid - tlb flush via pasid
   *
-@@ -629,6 +671,10 @@ static void gmc_v10_0_set_gmc_funcs(struct amdgpu_device *adev)
+@@ -630,6 +672,10 @@ static void gmc_v10_0_set_gmc_funcs(struct amdgpu_device *adev)
  {
  	if (adev->gmc.gmc_funcs == NULL)
  		adev->gmc.gmc_funcs = &gmc_v10_0_gmc_funcs;
@@ -404,10 +401,10 @@ index 97346e210..98ea479fa 100644
  
  static void gmc_v10_0_set_umc_funcs(struct amdgpu_device *adev)
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 608bceaf0..2ff7c3ae5 100644
+index a981c78..45b808f 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
-@@ -589,6 +589,36 @@ struct drm_amdgpu_userq_wait {
+@@ -602,6 +602,36 @@ struct drm_amdgpu_userq_wait {
  /* vm ioctl */
  #define AMDGPU_VM_OP_RESERVE_VMID	1
  #define AMDGPU_VM_OP_UNRESERVE_VMID	2

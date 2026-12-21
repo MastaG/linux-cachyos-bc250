@@ -561,44 +561,10 @@ class KernelPatchSetTests(unittest.TestCase):
     RC_ONLY = {}
 
     # Patches in both sets that do something different on purpose, because the
-    # two series differ underneath (stable 7.3.1, RC 7.4-rc1), with the reason.
-    DIFFERENT_BY_SERIES = {
-        "pcon-vrr-hf-vsdb.patch":
-            "7.4 parses the AMD VSDB in software and has its own HF-VSDB fallback; "
-            "the RC patch only adds the PCON's SDP and VCP-rule part",
-        "amdgpu-vm-update-ctx.patch":
-            "7.4 adds update-context callers 7.3 does not have (amdgpu_ualink.c, "
-            "the amdgpu_gem.c evf error path) and a TLB invalidation fence in "
-            "amdgpu_gem_va_update_vm; 7.4-rc7 and 7.3.10's amdgpu_vm_bo_del take adev->notifier_lock "
-            "for userptr BOs, which both patches reach through ctx->adev",
-        "bc250-gem-va-defer-tlb-flush.patch":
-            "7.4-rc7 and 7.3.10 keep the TLB flush sequence in a dma_fence_chain (amdgpu_vm_tlb_flush "
-            "takes a chain node and wants the eviction lock): both settles allocate a node and leave the "
-            "flush owed if they cannot; the RC takes the lock through amdgpu_vm_begin/end_critical, "
-            "7.3 through amdgpu_vm_eviction_lock/unlock",
-        "bc250-vm-live-flush.patch":
-            "7.3's VMID manager is struct amdgpu_vmid_mgr walked by num_ids (7.4: amdgpu_kq_vmid_mgr "
-            "with a vmid_mask)",
-        "bc250-vm-live-flush-ack.patch":
-            "7.3 has no scoped_guard over the eviction lock here and uses amdgpu_vm_eviction_lock/unlock; "
-            "its VMID manager is struct amdgpu_vmid_mgr (7.4: amdgpu_kq_vmid_mgr); the comments on the "
-            "fence-chain sequence name the release that brought it (7.4-rc7, 7.3.10)",
-        "bc250-gem-huge-fault.patch":
-            "7.4's amdgpu_gem_fault holds a runtime-PM reference around the fault, so the RC "
-            "patch takes one around the 2 MiB fault too; 7.3's has none",
-        "bc250-kfd-align-dword.patch":
-            "7.3's VMID manager is struct amdgpu_vmid_mgr bounded by num_ids (7.4: amdgpu_kq_vmid_mgr "
-            "with a vmid_mask bitmap)",
-        "mm-export-batched-tlb-flush-for-drm.patch":
-            "7.4 tests a hugetlb vma with vma_is_hugetlb() (7.3: is_vm_hugetlb_page())",
-        "bc250-amdgpu-window-map.patch":
-            "7.4 keeps struct amdgpu_vm_update_params in amdgpu_vm_internal.h (the bc250 fields and the "
-            "batch struct go there), takes the eviction lock through amdgpu_vm_begin/end_critical, has an "
-            "AMDGPU_PL_NPA case in the PTE loop and a UALINK ioctl before ours; since 7.4-rc7 the "
-            "job id lives in the update params (7.3: an argument of prepare()). Both batches hold a "
-            "dma_fence_chain node (7.4-rc7, 7.3.10), moved PDEs flush through it, and the PDE branch of "
-            "amdgpu_vm_update_pdes takes the eviction lock as upstream's now does",
-    }
+    # two series differ underneath, with the reason. Empty since the stable set
+    # moved to 7.4.0 (a copy of the 7.4-rc7 set, renumbered hunks only): both
+    # sets target 7.4 until the RC set moves to 7.5-rc1.
+    DIFFERENT_BY_SERIES = {}
 
     @staticmethod
     def content_name(patch_name):

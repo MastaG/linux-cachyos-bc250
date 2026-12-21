@@ -1,6 +1,6 @@
-From a4fb0ffdcf589bce51300bd31f788d9ee952afb9 Mon Sep 17 00:00:00 2001
+From c54e7c8577f473d1a7b95676978856e8347903a2 Mon Sep 17 00:00:00 2001
 From: MastaG <mastag@gmail.com>
-Date: Fri, 4 Dec 2026 16:51:58 +0100
+Date: Fri, 4 Dec 2026 16:50:25 +0100
 Subject: [PATCH] drm/amdgpu: BC-250 live VM flush: no success or credit
  without an ACK
 
@@ -18,8 +18,7 @@ Found in review by David Moraza Sanchez:
   in between was credited before its PDEs were written. The sequence is
   now read with the fences, under the root reservation every locked
   update holds: everything it counts is waited for.
-- last_unlocked is swapped under the eviction lock by the unlocked updates
-  (amdgpu_vm_eviction_lock() on 7.3);
+- last_unlocked is swapped under the eviction lock by the unlocked updates;
   its reference is now taken under that lock.
 - The statistics counters are atomic.
 
@@ -27,16 +26,16 @@ Reported-by: David Moraza Sanchez <dmorazasanchezmendo@gmail.com>
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h |  3 +-
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c  | 54 +++++++++++++++++--------
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c  | 55 +++++++++++++++++--------
  drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c  | 20 +++++----
  include/uapi/drm/amdgpu_drm.h           |  3 +-
- 4 files changed, 55 insertions(+), 25 deletions(-)
+ 4 files changed, 55 insertions(+), 26 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
-index d73f714e8..b07a282dd 100644
+index c0d18cc95..881fa382d 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.h
-@@ -373,7 +373,8 @@ struct amdgpu_gmc {
+@@ -376,7 +376,8 @@ struct amdgpu_gmc {
  	 * VMID's TLBs on a hub through MMIO now, without a ring; the KFD VMIDs
  	 * the interrupt handler's VMID LUT binds to @pasid.
  	 */
@@ -47,10 +46,10 @@ index d73f714e8..b07a282dd 100644
  };
  
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index 38cc8dbb8..c3fd91fa8 100644
+index 7f163d636..be550a444 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1243,14 +1243,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
+@@ -1241,14 +1241,24 @@ MODULE_PARM_DESC(bc250_vm_flush,
  		 "BC-250: AMDGPU_VM_OP_BC250_FLUSH (0 = refused, 1 = invalidate, 2 = invalidate and credit the VMIDs' flush state (default))");
  
  /* calls, calls that waited for updates in flight, timeouts, calls that credited */
@@ -81,18 +80,18 @@ index 38cc8dbb8..c3fd91fa8 100644
  
  /**
   * amdgpu_vm_bc250_flush - make a VM's page-table updates visible to its running work
-@@ -1307,7 +1317,20 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1305,7 +1315,19 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		return r;
  	deps[0] = dma_fence_get(vm->bc250_last_pt[0]);
  	deps[1] = dma_fence_get(vm->bc250_last_pt[1]);
+-	deps[2] = dma_fence_get(vm->last_unlocked);
 +	/* The unlocked (MMU notifier) updates swap it under the eviction lock. */
-+	amdgpu_vm_eviction_lock(vm);
- 	deps[2] = dma_fence_get(vm->last_unlocked);
-+	amdgpu_vm_eviction_unlock(vm);
++	scoped_guard(mutex, &vm->eviction_lock)
++		deps[2] = dma_fence_get(vm->last_unlocked);
 +	/*
 +	 * The sequence is read with the fences, under the root reservation that
 +	 * every locked page-table update holds: each update it counts is one of
-+	 * the fences waited for below. Since 7.3.10 the sequence comes from a
++	 * the fences waited for below. Since 7.4-rc7 the sequence comes from a
 +	 * fence chain and only moves when a flush's update has finished, so an
 +	 * update still in flight here is waited for but not credited: the next
 +	 * job flushes for it itself. Read here, a later update only means less
@@ -102,7 +101,7 @@ index 38cc8dbb8..c3fd91fa8 100644
  	amdgpu_bo_unreserve(vm->root.bo);
  
  	for (i = 0; i < ARRAY_SIZE(deps); i++) {
-@@ -1332,14 +1355,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1330,14 +1352,6 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  		}
  	}
  
@@ -115,9 +114,9 @@ index 38cc8dbb8..c3fd91fa8 100644
 -	seq = amdgpu_vm_tlb_seq(vm);
 -
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
- 		struct amdgpu_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
+ 		struct amdgpu_kq_vmid_mgr *id_mgr = &adev->vm_manager.id_mgr[hub];
  
-@@ -1358,14 +1373,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1356,14 +1370,21 @@ int amdgpu_vm_bc250_flush(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	amdgpu_gfx_off_ctrl(adev, false);
  	for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS)
  		for_each_set_bit(vmid, &vmids[hub], AMDGPU_NUM_VMID)
@@ -142,10 +141,10 @@ index 38cc8dbb8..c3fd91fa8 100644
  	if (mode >= 2) {
  		for_each_set_bit(hub, adev->vmhubs_mask, AMDGPU_MAX_VMHUBS) {
 diff --git a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
-index 98ea479fa..633dbaa11 100644
+index ff248366f..0c535ecac 100644
 --- a/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gmc_v10_0.c
-@@ -254,7 +254,7 @@ static bool gmc_v10_0_get_atc_vmid_pasid_mapping_info(
+@@ -255,7 +255,7 @@ static bool gmc_v10_0_get_atc_vmid_pasid_mapping_info(
   *
   * Flush the TLB for the requested page table.
   */
@@ -154,7 +153,7 @@ index 98ea479fa..633dbaa11 100644
  					     uint32_t vmid, uint32_t vmhub,
  					     uint32_t flush_type,
  					     bool gfx1013_pasid_path)
-@@ -268,6 +268,7 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
+@@ -269,6 +269,7 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
  	u32 sem, req, ack;
  	unsigned int i;
  	u32 tmp;
@@ -162,7 +161,7 @@ index 98ea479fa..633dbaa11 100644
  
  	if (gfx1013_pasid_path && vmhub == AMDGPU_GFXHUB(0) &&
  	    flush_type == 2)
-@@ -295,7 +296,7 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
+@@ -296,7 +297,7 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
  	    (amdgpu_sriov_runtime(adev) || !amdgpu_sriov_vf(adev))) {
  		amdgpu_gmc_fw_reg_write_reg_wait(adev, req, ack, inv_req,
  						 1 << vmid, GET_INST(GC, 0));
@@ -171,7 +170,7 @@ index 98ea479fa..633dbaa11 100644
  	}
  
  	/* This path is needed before KIQ/MES/GFXOFF are set up */
-@@ -319,8 +320,10 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
+@@ -320,8 +321,10 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
  			udelay(1);
  		}
  
@@ -183,7 +182,7 @@ index 98ea479fa..633dbaa11 100644
  	}
  
  	WREG32_RLC_NO_KIQ(req, inv_req, hub_ip);
-@@ -349,9 +352,12 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
+@@ -350,9 +353,12 @@ static void gmc_v10_0_flush_gpu_tlb_internal(struct amdgpu_device *adev,
  
  	spin_unlock(&adev->gmc.invalidate_lock);
  
@@ -197,7 +196,7 @@ index 98ea479fa..633dbaa11 100644
  }
  
  static void gmc_v10_0_flush_gpu_tlb(struct amdgpu_device *adev, uint32_t vmid,
-@@ -388,10 +394,10 @@ static bool gmc_v10_0_is_bc250(struct amdgpu_device *adev)
+@@ -389,10 +395,10 @@ static bool gmc_v10_0_is_bc250(struct amdgpu_device *adev)
   * running on the VMID meanwhile; the invalidation is made for that (the PS5
   * kernel invalidates a running title's VMID the same way).
   */
@@ -212,10 +211,10 @@ index 98ea479fa..633dbaa11 100644
  
  /*
 diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
-index 2ff7c3ae5..2287b707a 100644
+index 45b808f8a..c19b3c9d9 100644
 --- a/include/uapi/drm/amdgpu_drm.h
 +++ b/include/uapi/drm/amdgpu_drm.h
-@@ -608,7 +608,8 @@ struct drm_amdgpu_userq_wait {
+@@ -621,7 +621,8 @@ struct drm_amdgpu_userq_wait {
   * AMDGPU_VM_BC250_FLUSH_OUT_WAITED when updates were still in flight.
   *
   * -EOPNOTSUPP on another device or with amdgpu.bc250_vm_flush=0, -ETIMEDOUT

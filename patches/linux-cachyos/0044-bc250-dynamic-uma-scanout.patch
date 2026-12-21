@@ -1,4 +1,4 @@
-From ec03f79fc2bdbaec79432fffae7da409de7bb6b8 Mon Sep 17 00:00:00 2001
+From ddf1a0d910f2bb8e4c8abc074bca61ad0a039bd7 Mon Sep 17 00:00:00 2001
 From: ssanchez-mad <ssanchez-mad@users.noreply.github.com>
 Date: Fri, 11 Dec 2026 16:14:38 +0100
 Subject: [PATCH] drm/amdgpu: BC-250: keep the VRAM carve-out free for scanout
@@ -76,10 +76,10 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  5 files changed, 62 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu.h b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-index c277ca2..50ed12c 100644
+index eb1324f..f8edf02 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu.h
-@@ -260,6 +260,7 @@ extern int amdgpu_bc250_hdmi21;
+@@ -263,6 +263,7 @@ extern int amdgpu_bc250_hdmi21;
  extern int amdgpu_bc250_ch7218_quirk;
  extern int amdgpu_bc250_ch7218_vrr;
  extern int amdgpu_bc250_pcon_force_dsc;
@@ -88,10 +88,10 @@ index c277ca2..50ed12c 100644
  extern int amdgpu_seamless;
  extern int amdgpu_umsch_mm_fwlog;
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index d8eb410..b59b4a4 100644
+index 4bf188b..51f4141 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -240,6 +240,7 @@ int amdgpu_bc250_hdmi21 = 1;
+@@ -246,6 +246,7 @@ int amdgpu_bc250_hdmi21 = 1;
  int amdgpu_bc250_ch7218_quirk;
  int amdgpu_bc250_ch7218_vrr;
  int amdgpu_bc250_pcon_force_dsc;
@@ -99,7 +99,7 @@ index d8eb410..b59b4a4 100644
  int amdgpu_user_partt_mode = AMDGPU_AUTO_COMPUTE_PARTITION_MODE;
  int amdgpu_umsch_mm;
  int amdgpu_seamless = -1; /* auto */
-@@ -1061,6 +1062,23 @@ module_param_named(bc250_ch7218_vrr, amdgpu_bc250_ch7218_vrr, int, 0444);
+@@ -1090,6 +1091,23 @@ module_param_named(bc250_ch7218_vrr, amdgpu_bc250_ch7218_vrr, int, 0444);
  MODULE_PARM_DESC(bc250_pcon_force_dsc, "BC-250: experimental, advertise a DSC 1.2a decoder and FEC on behalf of a DP-to-HDMI 2.1 adapter that reports none (0 = disabled (default), 1 = enabled)");
  module_param_named(bc250_pcon_force_dsc, amdgpu_bc250_pcon_force_dsc, int, 0444);
  
@@ -124,10 +124,10 @@ index d8eb410..b59b4a4 100644
   * DOC: umsch_mm (int)
   * Enable Multi Media User Mode Scheduler. This is a HW scheduling engine for VCN and VPE.
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-index 2eea2e0..73fa826 100644
+index e48e61d..11fd9fd 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
-@@ -672,6 +672,22 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
+@@ -760,6 +760,22 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
  	}
  
  	initial_domain = (u32)(0xffffffff & args->in.domains);
@@ -175,10 +175,10 @@ index 249f07f..5cfcf31 100644
  		pages_per_block = ~0ul;
  	} else {
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
-index 9e0eee9..70be7cb 100644
+index cd83ca6..dd7d296 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
-@@ -1249,6 +1249,20 @@ static int amdgpu_dm_plane_helper_prepare_fb(struct drm_plane *plane,
+@@ -1258,6 +1258,20 @@ STATIC_IFN_KUNIT int amdgpu_dm_plane_helper_prepare_fb(struct drm_plane *plane,
  		goto error_unlock;
  	}
  

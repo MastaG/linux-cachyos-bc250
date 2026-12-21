@@ -32,14 +32,15 @@ clipping a mapping keeps the remainders mapped. KytyPS5-Native reads it
 and stops pre-splitting PRT mappings around a replacement, one GEM_VA
 less per streamed map: 31% less GPU bind time per map on a BC-250.
 
-8b899b15cb3f reached 7.3.y in 7.3.9, so the stable patch restores the
-clamp as well, the same way the RC patch does.
+7.3 still has the clamp and the leak, so there the patch only adds the
+clearing and re-indents the clamp. If 8b899b15cb3f reaches 7.3.y the
+stable patch stops applying and has to restore the clamp, as on the RC.
 ---
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index a8fd9c92..a75ea39c 100644
+index 21a31bdfe..14b0e63e0 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -2119,7 +2119,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2140,7 +2140,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  {
  	struct amdgpu_bo_va_mapping *mapping;
  	struct amdgpu_vm *vm = ctx->vm;
@@ -47,7 +48,7 @@ index a8fd9c92..a75ea39c 100644
  
  	saddr /= AMDGPU_GPU_PAGE_SIZE;
  
-@@ -2129,8 +2128,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2150,8 +2149,6 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	}
  
  	if (&mapping->list == &bo_va->valids) {
@@ -56,7 +57,7 @@ index a8fd9c92..a75ea39c 100644
  		list_for_each_entry(mapping, &bo_va->invalids, list) {
  			if (mapping->start == saddr)
  				break;
-@@ -2152,15 +2149,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
+@@ -2173,15 +2170,28 @@ int amdgpu_vm_bo_unmap(struct amdgpu_vm_update_ctx *ctx,
  	mapping->bo_va = NULL;
  	trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  
@@ -90,7 +91,7 @@ index a8fd9c92..a75ea39c 100644
  /**
   * amdgpu_vm_bo_clear_mappings - remove all mappings in a specific range
   *
-@@ -2236,6 +2246,19 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
+@@ -2257,6 +2267,19 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_vm_update_ctx *ctx,
  	list_for_each_entry_safe(tmp, next, &removed, list) {
  		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
@@ -110,7 +111,7 @@ index a8fd9c92..a75ea39c 100644
  		bo_va = tmp->bo_va;
  		tmp->bo_va = NULL;
  		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, tmp);
-@@ -2371,11 +2394,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
+@@ -2403,11 +2426,14 @@ void amdgpu_vm_bo_del(struct amdgpu_vm_update_ctx *ctx,
  		trace_amdgpu_vm_bo_unmap(bo_va, mapping);
  		amdgpu_vm_update_ctx_add_freed_mapping(ctx, bo_va, mapping);
  	}

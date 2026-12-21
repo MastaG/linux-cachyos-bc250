@@ -1,6 +1,6 @@
-From 6f1ea948f0fc39e8afca0e15af4e63ac3d7695dd Mon Sep 17 00:00:00 2001
+From 0800d9810d9715e08bcc95a2b8eb4f03b1e755bf Mon Sep 17 00:00:00 2001
 From: ForceConstant <26015318+ForceConstant@users.noreply.github.com>
-Date: Fri, 13 Nov 2026 17:46:36 +0100
+Date: Fri, 13 Nov 2026 17:46:37 +0100
 Subject: [PATCH] drm/amdgpu/gfx10: BC-250 per-shader-array WGP mask
 
 amdgpu.bc250_cc_write_mode=3 enables all 40 CUs. On boards where some of
@@ -32,7 +32,7 @@ Link: https://github.com/MastaG/linux-cachyos-bc250/issues/14
  1 file changed, 78 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
-index d982957e9..7c609709d 100644
+index 98584e3b3..dc378dd1c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
 @@ -26,12 +26,47 @@
@@ -83,7 +83,7 @@ index d982957e9..7c609709d 100644
  #define BC250_PCI_DEVICE_ID 0x13FE
  #include "amdgpu.h"
  #include "amdgpu_gfx.h"
-@@ -10162,8 +10197,49 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
+@@ -10154,8 +10189,49 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
  
  	mutex_lock(&adev->grbm_idx_mutex);
  
@@ -134,7 +134,7 @@ index d982957e9..7c609709d 100644
  		int bc_se, bc_sh;
  		for (bc_se = 0; bc_se < adev->gfx.config.max_shader_engines; bc_se++) {
  			for (bc_sh = 0; bc_sh < adev->gfx.config.max_sh_per_se; bc_sh++) {
-@@ -10194,6 +10270,7 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
+@@ -10189,6 +10265,7 @@ static int gfx_v10_0_get_cu_info(struct amdgpu_device *adev,
  		}
  		gfx_v10_0_select_se_sh(adev, 0xffffffff, 0xffffffff, 0xffffffff, 0);
  	}
