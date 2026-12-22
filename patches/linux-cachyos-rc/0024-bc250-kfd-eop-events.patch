@@ -59,7 +59,7 @@ index bed31d6..ed1001e 100644
  static int kfd_ioctl_set_event(struct file *filp, struct kfd_process *p,
  				void *data)
  {
-@@ -3631,6 +3648,9 @@ static const struct amdkfd_ioctl_desc amdkfd_ioctls[] = {
+@@ -3633,6 +3650,9 @@ static const struct amdkfd_ioctl_desc amdkfd_ioctls[] = {
  
  	AMDKFD_IOCTL_DEF(AMDKFD_IOC_PROFILER,
  			kfd_ioctl_profiler, 0),
@@ -69,7 +69,7 @@ index bed31d6..ed1001e 100644
  };
  
  #define AMDKFD_CORE_IOCTL_COUNT	ARRAY_SIZE(amdkfd_ioctls)
-@@ -3652,7 +3672,8 @@ static long kfd_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
+@@ -3654,7 +3674,8 @@ static long kfd_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
  		goto err_i1;
  	}
  
@@ -234,7 +234,7 @@ diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/
 index 09a6b82..50c4b04 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-@@ -989,6 +989,8 @@ struct kfd_process {
+@@ -990,6 +990,8 @@ struct kfd_process {
  	size_t signal_mapped_size;
  	size_t signal_event_count;
  	bool signal_event_limit_reached;
@@ -243,7 +243,7 @@ index 09a6b82..50c4b04 100644
  
  	/**
  	 * @kfd_sigbus_delay_ms: Per-process KFD SIGBUS delivery option for
-@@ -1580,6 +1582,8 @@ int kfd_wait_on_events(struct kfd_process *p,
+@@ -1581,6 +1583,8 @@ int kfd_wait_on_events(struct kfd_process *p,
  		       uint32_t num_events, void __user *data,
  		       bool all, uint32_t *user_timeout_ms,
  		       uint32_t *wait_result);

@@ -59,7 +59,7 @@ diff --git a/include/linux/mm.h b/include/linux/mm.h
 index 040cff643..e17671223 100644
 --- a/include/linux/mm.h
 +++ b/include/linux/mm.h
-@@ -3436,6 +3436,9 @@ struct page *vm_normal_page_pud(struct vm_area_struct *vma, unsigned long addr,
+@@ -3441,6 +3441,9 @@ struct page *vm_normal_page_pud(struct vm_area_struct *vma, unsigned long addr,
  
  void zap_special_vma_range(struct vm_area_struct *vma, unsigned long address,
  		  unsigned long size);

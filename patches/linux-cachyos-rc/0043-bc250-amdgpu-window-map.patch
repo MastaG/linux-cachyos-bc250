@@ -1581,7 +1581,7 @@ index 2cc4f0c..ed16f12 100644
  #include "amdgpu_dma_buf.h"
  #include "amdgpu_drv.h"
  #include "amdgpu_fdinfo.h"
-@@ -3186,7 +3187,7 @@ static const struct file_operations amdgpu_driver_kms_fops = {
+@@ -3177,7 +3178,7 @@ static const struct file_operations amdgpu_driver_kms_fops = {
  	.flush = amdgpu_flush,
  	.release = amdgpu_drm_release,
  	.unlocked_ioctl = amdgpu_drm_ioctl,
@@ -1590,7 +1590,7 @@ index 2cc4f0c..ed16f12 100644
  	.poll = drm_poll,
  	.read = drm_read,
  #ifdef CONFIG_COMPAT
-@@ -3236,7 +3237,8 @@ const struct drm_ioctl_desc amdgpu_ioctls_kms[] = {
+@@ -3227,7 +3228,8 @@ const struct drm_ioctl_desc amdgpu_ioctls_kms[] = {
  	DRM_IOCTL_DEF_DRV(AMDGPU_USERQ_WAIT, amdgpu_userq_wait_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
  	DRM_IOCTL_DEF_DRV(AMDGPU_GEM_LIST_HANDLES, amdgpu_gem_list_handles_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
  	DRM_IOCTL_DEF_DRV(AMDGPU_PROC_OPTIONS, amdgpu_proc_options_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
