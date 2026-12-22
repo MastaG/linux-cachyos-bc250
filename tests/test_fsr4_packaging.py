@@ -869,8 +869,8 @@ class KernelPatchSetTests(unittest.TestCase):
 
         7.4 parses the AMD VSDB in software and falls back to the HF-VSDB range
         by itself. The RC patch may only add, for an allowlisted PCON whose TV
-        has no AMD VSDB, the SDP v1.3 packing and the adaptive-sync type, and
-        exempt exactly that case from the MCCS VCP-code rule. The Adaptive-Sync
+        has no AMD VSDB or one with VCP code 0, the SDP v1.3 packing and the
+        adaptive-sync type, and exempt exactly that case from the MCCS VCP-code rule. The Adaptive-Sync
         SDP, Ignore-MSA and allowlist gates must still decide, in one file, all
         inside amdgpu_dm_update_freesync_caps (on 7.4 the 7.3 patch applied
         with fuzz inside apply_dsc_policy_for_stream instead).
@@ -880,8 +880,8 @@ class KernelPatchSetTests(unittest.TestCase):
         self.assertEqual([t.split(" b/")[1] for t in touched],
                          ["drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c"])
         body = "\n".join(l[1:] for l in changed if l.startswith("+"))
-        self.assertIn("if (!has_vsdb && as_type == FREESYNC_TYPE_PCON_IN_WHITELIST && freesync_capable &&",
-                      body)
+        self.assertIn("if ((!has_vsdb || !vsdb_info.freesync_mccs_vcp_code) &&", body)
+        self.assertIn("as_type == FREESYNC_TYPE_PCON_IN_WHITELIST && freesync_capable &&", body)
         self.assertIn("amdgpu_dm_connector->pack_sdp_v1_3 = true;", body)
         self.assertIn("amdgpu_dm_connector->as_type = as_type;", body)
         self.assertIn("!sink->edid_caps.freesync_vcp_code && !pcon_hf_vrr)", body)

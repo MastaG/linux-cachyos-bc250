@@ -73,7 +73,8 @@ what they do on 7.3 (the same files and the same changed lines); two were rewrit
 - `0019-pcon-vrr-hf-vsdb.patch`: 7.4 parses the AMD VSDB in the DRM core instead of
   DMUB/DMCU firmware, falls back to the HF-VSDB VRR range for every sink by itself, and
   turns FreeSync off for an allowlisted PCON without an MCCS VCP code. What remains is a
-  PCON whose TV has HDMI Forum VRR but no AMD VSDB (an LG G5): the patch gives it the SDP
+  PCON whose TV has HDMI Forum VRR but no AMD VSDB (an LG G5), or one that leaves the VCP
+  code at 0 (another LG TV, and the Hisense in issue #43): the patch gives it the SDP
   v1.3 packing and adaptive-sync type and keeps the VCP rule from undoing that. On 7.4
   the 7.3 patch still applied, with fuzz, **inside `apply_dsc_policy_for_stream()`** —
   "applies" is not enough; check where each hunk lands.
