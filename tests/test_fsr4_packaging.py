@@ -889,7 +889,13 @@ class KernelPatchSetTests(unittest.TestCase):
         self.assertNotIn("dm_freesync_pcon_whitelist", body)
         self.assertNotIn("as_type = FREESYNC_TYPE", body)
         removed = [l for l in changed if l.startswith("-")]
-        self.assertEqual(removed, ["-\t    !sink->edid_caps.freesync_vcp_code)"],
+        # Issue #46: an HDMI sink with HDMI Forum VRR is left out of the rule too,
+        # one without it is not.
+        self.assertIn("if (((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A &&\n"
+                      "\t      !connector->display_info.hdmi.vrr_cap.supported) ||", body)
+        self.assertEqual(removed, ["-\t/* HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable. */",
+                                   "-\tif ((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A ||",
+                                   "-\t    !sink->edid_caps.freesync_vcp_code)"],
                          "only the VCP rule's condition may change")
         hunks = [l for l in patch.read_text().splitlines() if l.startswith("@@")]
         self.assertTrue(hunks)

@@ -75,7 +75,8 @@ what they do on 7.3 (the same files and the same changed lines); two were rewrit
   turns FreeSync off for an allowlisted PCON without an MCCS VCP code. What remains is a
   PCON whose TV has HDMI Forum VRR but no AMD VSDB (an LG G5), or one that leaves the VCP
   code at 0 (another LG TV, and the Hisense in issue #43): the patch gives it the SDP
-  v1.3 packing and adaptive-sync type and keeps the VCP rule from undoing that. On 7.4
+  v1.3 packing and adaptive-sync type and keeps the VCP rule from undoing that. A screen on plain HDMI
+  (a passive DP-to-HDMI cable) with HDMI Forum VRR is left out of that rule too (issue #46). On 7.4
   the 7.3 patch still applied, with fuzz, **inside `apply_dsc_policy_for_stream()`** —
   "applies" is not enough; check where each hunk lands.
 

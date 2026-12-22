@@ -27,15 +27,21 @@ with a version 2 block, 48-120 Hz, VCP 0, and a Hisense with a version
 then turns FreeSync off by the same rule, so the PCON lost the VRR it had
 on 7.3. They now take the same path as a TV without the block.
 
+The same rule hits a sink on plain HDMI (SIGNAL_TYPE_HDMI_TYPE_A, here a
+DP-to-HDMI cable) that has HF-VSDB VRR and no AMD VSDB: upstream's fallback
+finds 48-100 Hz for an LG monitor and the rule then clears it (issue #46),
+where 7.3 offered VRR. An HDMI sink that advertises HF-VSDB VRR is now left
+out of the rule; one without it is judged as before.
+
 Logs "VRR: PCON HF-VSDB fallback: ..." at drm_dbg_driver level next to
 the existing "VRR:" lines, so drm.debug=0x2 shows the decision.
 
 ---
- .../display/amdgpu_dm/amdgpu_dm_connector.c   | 26 +++++++++++++++++++-
- 1 file changed, 25 insertions(+), 1 deletion(-)
+ .../display/amdgpu_dm/amdgpu_dm_connector.c   | 35 ++++++++++++++++++++++++++++++++---
+ 1 file changed, 32 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 7242d61..9dc147c 100644
+index 7242d61..6e25dd5 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 @@ -3762,6 +3762,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
@@ -76,9 +82,19 @@ index 7242d61..9dc147c 100644
  	/*
  	 * Apply per-monitor FreeSync range quirks. Some panels report a
  	 * VRR minimum that does not operate reliably; force it when the
-@@ -3936,7 +3960,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
- 	/* HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable. */
- 	if ((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A ||
+@@ -3933,10 +3957,15 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+ 			amdgpu_dm_connector->min_vfreq;
+ 	}
+ 
+-	/* HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable. */
+-	if ((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A ||
++	/*
++	 * HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable.
++	 * An HDMI sink with HDMI Forum VRR is: its range came from the HF-VSDB
++	 * and it needs no MCCS command.
++	 */
++	if (((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A &&
++	      !connector->display_info.hdmi.vrr_cap.supported) ||
  	     as_type == FREESYNC_TYPE_PCON_IN_WHITELIST) &&
 -	    !sink->edid_caps.freesync_vcp_code)
 +	    !sink->edid_caps.freesync_vcp_code && !pcon_hf_vrr)
