@@ -225,6 +225,22 @@ sub("    for rustlib in gst-plugins-rs; do\n",
     "        grep -q 'dl.winehq.org/wine/wine-mono' Makefile.in || return 1\n"
     "    fi\n"
     "\n"
+    "    # BC-250: vkd3d-proton skips the barrier behind a buffer ClearUAV (since its\n"
+    "    # f7f9beb7): the check looks at image clears alone, the flush at both (issue #47,\n"
+    "    # blue static in 3DMark Time Spy). Both copies, only while the source still has it.\n"
+    "    vkd3d_old='return list->cmd.clear_uav.num_pending_image_clears != 0;'\n"
+    "    vkd3d_new='return list->cmd.clear_uav.num_pending_image_clears != 0 || list->cmd.clear_uav.has_global_barrier;'\n"
+    "    for vkd3d_h in vkd3d-proton/libs/vkd3d/vkd3d_private.h extras/vkd3d-low-latency/libs/vkd3d/vkd3d_private.h; do\n"
+    "        [ -f \"$vkd3d_h\" ] || continue\n"
+    "        if grep -qF \"$vkd3d_old\" \"$vkd3d_h\"; then\n"
+    "            sed -i \"s#$vkd3d_old#$vkd3d_new#\" \"$vkd3d_h\"\n"
+    "            grep -qF \"$vkd3d_new\" \"$vkd3d_h\" || return 1\n"
+    "            echo \"==> ClearUAV barrier fix applied to $vkd3d_h\"\n"
+    "        else\n"
+    "            echo \"==> ClearUAV check changed upstream, left alone: $vkd3d_h\"\n"
+    "        fi\n"
+    "    done\n"
+    "\n"
     "    for rustlib in gst-plugins-rs; do\n",
     "the rustlib loop at the end of prepare() (unzip URL)")
 

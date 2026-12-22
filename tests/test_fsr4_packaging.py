@@ -902,6 +902,14 @@ class KernelPatchSetTests(unittest.TestCase):
         for hunk in hunks:
             self.assertIn("amdgpu_dm_update_freesync_caps", hunk)
 
+    def test_both_compiled_protons_carry_the_clearuav_fix(self):
+        """Issue #47, in both vkd3d copies; GE-Proton is repacked binaries."""
+        for name in ("build-proton-runtime-dist.sh", "prepare-proton-cachyos-native-pkgbuild.sh"):
+            text = (ROOT / "scripts" / name).read_text()
+            self.assertIn("num_pending_image_clears != 0 || list->cmd.clear_uav.has_global_barrier;", text)
+            self.assertIn("vkd3d-proton/libs/vkd3d/vkd3d_private.h", text)
+            self.assertIn("extras/vkd3d-low-latency/libs/vkd3d/vkd3d_private.h", text)
+
     def test_rc_vrr_allowlist_patch_adds_exactly_one_entry(self):
         """The allowlist patch is one table entry and its define.
 

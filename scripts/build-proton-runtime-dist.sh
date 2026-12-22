@@ -172,6 +172,30 @@ else
     printf '==> no prep script in this tree; patches are carried in-tree\n'
 fi
 
+# --- vkd3d-proton: the barrier behind a buffer ClearUAV ---------------------
+#
+# Since vkd3d-proton f7f9beb7 a buffer ClearUAV only sets has_global_barrier,
+# which the flush honours, but the check in front of it looks at image clears
+# alone: the barrier before the next draw is skipped (issue #47, blue static in
+# 3DMark Time Spy). One line, in both copies CachyOS ships, and only while the
+# source still has it.
+vkd3d_old='return list->cmd.clear_uav.num_pending_image_clears != 0;'
+vkd3d_new='return list->cmd.clear_uav.num_pending_image_clears != 0 || list->cmd.clear_uav.has_global_barrier;'
+for vkd3d_h in "$SRC"/vkd3d-proton/libs/vkd3d/vkd3d_private.h \
+               "$SRC"/extras/vkd3d-low-latency/libs/vkd3d/vkd3d_private.h; do
+    [[ -f "$vkd3d_h" ]] || continue
+    if grep -qF "$vkd3d_old" "$vkd3d_h"; then
+        sed -i "s#${vkd3d_old}#${vkd3d_new}#" "$vkd3d_h"
+        grep -qF "$vkd3d_new" "$vkd3d_h" || {
+            printf 'ERROR: the ClearUAV fix did not apply to %s\n' "$vkd3d_h" >&2
+            exit 1
+        }
+        printf '==> ClearUAV barrier fix applied to %s\n' "$vkd3d_h"
+    else
+        printf '==> ClearUAV check changed upstream, left alone: %s\n' "$vkd3d_h"
+    fi
+done
+
 # --- the one patch ---------------------------------------------------------
 #
 # configure.sh insists on finding a container engine so it can start the SDK
