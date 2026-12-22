@@ -21,15 +21,21 @@ allowlist, FreeSync range found, HF-VSDB VRR advertised) set
 pack_sdp_v1_3 and the adaptive-sync type as the AMD VSDB path does, and
 keep the VCP rule from undoing it. Everything else is upstream's.
 
+A TV can also have an AMD VSDB that leaves the VCP code at 0: an LG
+with a version 2 block, 48-120 Hz, VCP 0, and a Hisense with a version
+3 block, 48-144 Hz, VCP 0 (issue #43). 7.4 finds their range and
+then turns FreeSync off by the same rule, so the PCON lost the VRR it had
+on 7.3. They now take the same path as a TV without the block.
+
 Logs "VRR: PCON HF-VSDB fallback: ..." at drm_dbg_driver level next to
 the existing "VRR:" lines, so drm.debug=0x2 shows the decision.
 
 ---
- .../display/amdgpu_dm/amdgpu_dm_connector.c   | 24 ++++++++++++++++++-
- 1 file changed, 23 insertions(+), 1 deletion(-)
+ .../display/amdgpu_dm/amdgpu_dm_connector.c   | 26 +++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index c9d56d38d423..755dd5664b14 100644
+index 7242d61..9dc147c 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 @@ -3762,6 +3762,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
@@ -40,19 +46,21 @@ index c9d56d38d423..755dd5664b14 100644
  	enum adaptive_sync_type as_type = ADAPTIVE_SYNC_TYPE_NONE;
  
  	if (!connector->state) {
-@@ -3921,6 +3922,27 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3921,6 +3922,29 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  		}
  	}
  
 +	/*
-+	 * A DP-to-HDMI PCON in the allowlist whose sink has no AMD VSDB but
-+	 * HDMI Forum VRR (an LG G5 carries only the HDMI and HF-VSDB blocks):
-+	 * the HF-VSDB fallback above found the range, but the PCON still
-+	 * needs the SDP v1.3 packing and its adaptive-sync type, as the AMD
-+	 * VSDB path sets them. Without an AMD VSDB there is no MCCS VCP code
-+	 * either, so the rule below must not turn it off.
++	 * A DP-to-HDMI PCON in the allowlist whose sink has HDMI Forum VRR but
++	 * no MCCS VCP code: it has no AMD VSDB (an LG G5 carries only the HDMI
++	 * and HF-VSDB blocks), or one that leaves the VCP code at 0. The code
++	 * above found the range, but the PCON still needs the SDP v1.3 packing
++	 * and its adaptive-sync type, as the AMD VSDB path sets them. There is
++	 * no MCCS command to send such a sink, so the rule below must not turn
++	 * FreeSync off for it.
 +	 */
-+	if (!has_vsdb && as_type == FREESYNC_TYPE_PCON_IN_WHITELIST && freesync_capable &&
++	if ((!has_vsdb || !vsdb_info.freesync_mccs_vcp_code) &&
++	    as_type == FREESYNC_TYPE_PCON_IN_WHITELIST && freesync_capable &&
 +	    connector->display_info.hdmi.vrr_cap.supported) {
 +		amdgpu_dm_connector->pack_sdp_v1_3 = true;
 +		amdgpu_dm_connector->as_type = as_type;
@@ -68,7 +76,7 @@ index c9d56d38d423..755dd5664b14 100644
  	/*
  	 * Apply per-monitor FreeSync range quirks. Some panels report a
  	 * VRR minimum that does not operate reliably; force it when the
-@@ -3936,7 +3958,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3936,7 +3960,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	/* HDMI/PCON without an EDID FreeSync VCP code is not FreeSync-capable. */
  	if ((sink->sink_signal == SIGNAL_TYPE_HDMI_TYPE_A ||
  	     as_type == FREESYNC_TYPE_PCON_IN_WHITELIST) &&
