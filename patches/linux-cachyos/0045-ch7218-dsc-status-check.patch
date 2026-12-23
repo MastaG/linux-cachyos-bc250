@@ -30,15 +30,25 @@ until the next modeset.
 Parameters (runtime-writable under /sys/module/amdgpu/parameters/):
   amdgpu.cs_dsc_check_ms=2000    delay after the modeset before the read, 0 = off
   amdgpu.cs_dsc_recheck_ms=2000  delay between clearing an error and the re-read
+  amdgpu.cs_dsc_poll_ms=0        repeat the check this often while DSC is on, 0 = off
 amdgpu.cs_relink_debug=1 (the default) also logs clean reads.
+
+
+Opt-in, cs_dsc_poll_ms: tijmenvn saw the error start about a minute after the
+modeset, and humdrum725 in the middle of normal use (#40, 2026-12-23), which a
+single check misses. A clean check is then followed by another one after that
+time, until DSC goes off, a read fails or the check gives up. Off by default,
+because a re-detect blanks the picture for a moment and it is not known whether
+the bit always means visible noise. Polling forces one re-detect in five
+minutes at most.
 
 ---
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index a3f03c206..d88d461c1 100644
+index ce611bb3..b4f34d68 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -498,6 +498,208 @@ static void cs_relink_work_fn(struct work_struct *work)
+@@ -498,6 +498,244 @@ static void cs_relink_work_fn(struct work_struct *work)
  			cs_relink_is_boot_run ? "boot" : "blank", outcome);
  }
  
@@ -69,12 +79,22 @@ index a3f03c206..d88d461c1 100644
 + * Parameters (runtime-writable):
 + *   amdgpu.cs_dsc_check_ms=2000    delay after the modeset before the first read, 0 = off
 + *   amdgpu.cs_dsc_recheck_ms=2000  delay between clearing the error and reading again
-+ * cs_relink_debug=1 logs the clean reads as well.
++ *   amdgpu.cs_dsc_poll_ms=0        keep checking this often while DSC is on, 0 = off
++ * cs_relink_debug=1 logs the clean reads as well (not those of the polling).
++ *
++ * The error can also start later, in the middle of normal use (#40). With
++ * cs_dsc_poll_ms set, a clean check is followed by another one after that
++ * time, until DSC goes off, a read fails or the check gives up. Off by default:
++ * a re-detect blanks the picture for a moment, and it is not known whether the
++ * bit always means visible noise. So polling forces one re-detect in five
++ * minutes at most, then gives up until the next modeset.
 + */
 +#define BC250_DM_CH7218_BRANCH_DEV_ID	0x2B02F0
 +#define BC250_DP_DSC_STATUS		0x20f	/* DP 1.4 DSC_STATUS, write 1 to clear */
 +#define BC250_DP_DSC_STATUS_ERRORS	0x07	/* RC underrun, RC overflow, chunk length */
 +#define BC250_DSC_RELINK_WINDOW_MS	30000U
++#define BC250_DSC_POLL_WINDOW_MS	300000U
++#define BC250_DSC_POLL_MIN_MS		1000U
 +
 +static uint cs_dsc_check_ms = 2000;
 +module_param(cs_dsc_check_ms, uint, 0644);
@@ -86,6 +106,11 @@ index a3f03c206..d88d461c1 100644
 +MODULE_PARM_DESC(cs_dsc_recheck_ms,
 +		 "BC-250: how long after clearing a CH7218 DSC error to read DP_DSC_STATUS again, in ms");
 +
++static uint cs_dsc_poll_ms;
++module_param(cs_dsc_poll_ms, uint, 0644);
++MODULE_PARM_DESC(cs_dsc_poll_ms,
++		 "BC-250: CH7218 only: repeat the DSC status check every this many ms while DSC is on, from the next DSC modeset (0 = only after a modeset, default)");
++
 +static void cs_dsc_check_work_fn(struct work_struct *work);
 +static DECLARE_DELAYED_WORK(cs_dsc_check_work, cs_dsc_check_work_fn);
 +
@@ -93,6 +118,7 @@ index a3f03c206..d88d461c1 100644
 +static struct drm_connector *cs_dsc_check_connector;
 +static bool cs_dsc_check_armed;
 +static bool cs_dsc_check_cleared;	/* second read: the error was cleared */
++static bool cs_dsc_check_polling;	/* a repeated check, not a modeset's first */
 +static unsigned long cs_dsc_relink_at;	/* jiffies of our last forced re-detect; 0 = none */
 +
 +static bool cs_dsc_stream_on_ch7218(const struct dc_stream_state *stream)
@@ -158,8 +184,22 @@ index a3f03c206..d88d461c1 100644
 +
 +	cs_dsc_check_armed = false;
 +	cs_dsc_check_cleared = false;
++	cs_dsc_check_polling = false;
 +	mod_delayed_work(system_wq, &cs_dsc_check_work,
 +			 msecs_to_jiffies(cs_dsc_check_ms));
++}
++
++/* cs_dsc_poll_ms: check again later. Freezable, so never during a suspend. */
++static void cs_dsc_check_poll(void)
++{
++	uint ms = cs_dsc_poll_ms;
++
++	if (!ms)
++		return;
++
++	cs_dsc_check_polling = true;
++	queue_delayed_work(system_freezable_wq, &cs_dsc_check_work,
++			   msecs_to_jiffies(max(ms, BC250_DSC_POLL_MIN_MS)));
 +}
 +
 +static void cs_dsc_check_work_fn(struct work_struct *work)
@@ -168,6 +208,7 @@ index a3f03c206..d88d461c1 100644
 +	struct amdgpu_dm_connector *aconnector;
 +	struct drm_dp_aux *aux;
 +	bool recent;
++	uint window;
 +	u8 enable, status;
 +
 +	if (!connector || !cs_dsc_check_ms)
@@ -199,10 +240,12 @@ index a3f03c206..d88d461c1 100644
 +	status &= BC250_DP_DSC_STATUS_ERRORS;
 +
 +	if (!status) {
-+		if (cs_dsc_check_cleared || cs_relink_debug)
++		if (cs_dsc_check_cleared ||
++		    (cs_relink_debug && !cs_dsc_check_polling))
 +			pr_info("bc250 dsc check: DSC status clean%s\n",
 +				cs_dsc_check_cleared ? " after clearing" : "");
 +		cs_dsc_check_cleared = false;
++		cs_dsc_check_poll();
 +		return;
 +	}
 +
@@ -217,9 +260,11 @@ index a3f03c206..d88d461c1 100644
 +	}
 +	cs_dsc_check_cleared = false;
 +
++	window = cs_dsc_check_polling ? BC250_DSC_POLL_WINDOW_MS :
++					BC250_DSC_RELINK_WINDOW_MS;
 +	recent = cs_dsc_relink_at &&
 +		 time_before(jiffies, cs_dsc_relink_at +
-+				      msecs_to_jiffies(BC250_DSC_RELINK_WINDOW_MS));
++				      msecs_to_jiffies(window));
 +	if (recent) {
 +		pr_warn("bc250 dsc check: DSC error 0x%02x is back after the re-detect, giving up until the next modeset\n",
 +			status);
@@ -232,6 +277,7 @@ index a3f03c206..d88d461c1 100644
 +				 msecs_to_jiffies(cs_relink_cooldown_ms))) {
 +		pr_info("bc250 dsc check: DSC error 0x%02x persists, but a re-detect ran less than %u ms ago\n",
 +			status, cs_relink_cooldown_ms);
++		cs_dsc_check_poll();
 +		return;
 +	}
 +
@@ -247,7 +293,7 @@ index a3f03c206..d88d461c1 100644
  #include <media/cec-notifier.h>
  #include <acpi/video.h>
  
-@@ -1285,6 +1487,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
+@@ -1285,6 +1523,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
  	int i;
  
  	/* BC-250: the relink work holds a bare connector pointer. */
@@ -256,7 +302,7 @@ index a3f03c206..d88d461c1 100644
  	cancel_delayed_work_sync(&cs_relink_work);
  	cs_relink_connector = NULL;
  	cs_relink_running = false;
-@@ -5289,6 +5493,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -5289,6 +5529,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  	 * have lost the converter's HDMI side.
  	 */
  	cs_relink_arm_if_needed(dev, &params);
@@ -265,7 +311,7 @@ index a3f03c206..d88d461c1 100644
  
  	dm_enable_per_frame_crtc_master_sync(dc_state);
  	mutex_lock(&dm->dc_lock);
-@@ -6037,6 +6243,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+@@ -6037,6 +6279,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
  
  	/* BC-250: run the forced re-detect once the modeset locks are gone. */
  	cs_relink_schedule_if_armed();

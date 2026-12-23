@@ -924,6 +924,13 @@ it cannot loop. A healthy converter reads `0x00`, so the cost is one AUX read
 per DSC modeset. `cs_dsc_check_ms=0` turns it off at runtime; dmesg lines
 start with `bc250 dsc check:`.
 
+The error can also start later: about a minute after the modeset, or during
+normal use (#40). `amdgpu.cs_dsc_poll_ms=10000` (default 0, off) repeats the
+check every 10 seconds while DSC is on, from the next modeset. It is opt-in
+because a re-detect blanks the picture for a moment, and it is not known
+whether the bit always means visible noise. It forces one re-detect in five
+minutes at most, then leaves it until the next modeset.
+
 ### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
 
 `bc250-pcon-frl-bpc.patch` (`0046`, stable and RC), off by default.
