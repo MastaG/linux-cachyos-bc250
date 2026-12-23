@@ -4,3 +4,11 @@
 # and the GPU stalls without a fault. Compaction moves locked pages too unless
 # this is 0.
 vm.compact_unevictable_allowed = 0
+
+# Real-time round-robin threads of the same priority take turns every 4 ms, as on
+# the PS5, instead of every 100 ms (the kernel's default). Used by KytyPS5-Native's
+# KYTY_THREAD_RT=1, which gives a game's threads their PS5 real-time priorities: at
+# 100 ms one busy thread holds up its peers on the same CPU for several frames.
+# Threads at normal priority are not affected. Your own value in a later file in
+# /etc/sysctl.d (99-*.conf) wins.
+kernel.sched_rr_timeslice_ms = 4

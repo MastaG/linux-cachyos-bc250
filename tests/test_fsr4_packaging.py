@@ -1594,6 +1594,7 @@ class Bc250FixesPackageTests(unittest.TestCase):
         # Kyty locks the guest ranges the GPU reads; compaction must not move them.
         sysctl = (self.PKG / "bc250-fixes.sysctl").read_text()
         self.assertIn("vm.compact_unevictable_allowed = 0", sysctl)
+        self.assertIn("\nkernel.sched_rr_timeslice_ms = 4\n", sysctl)
         self.assertIn("/usr/lib/sysctl.d/90-bc250-fixes.conf", (self.PKG / "PKGBUILD").read_text())
 
     def test_the_build_script_copies_every_source_file(self):
