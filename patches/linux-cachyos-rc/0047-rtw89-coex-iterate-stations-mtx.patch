@@ -1,0 +1,30 @@
+wifi: rtw89: coex: don't walk the stations under RCU for the TX limit
+
+_set_wl_tx_limit() walks the stations with ieee80211_iterate_stations_atomic(),
+which holds rcu_read_lock(). Its callback reads and writes MAC registers, and on
+USB adapters (rtw89_8851bu) those accesses sleep. Once per boot, 2-3 seconds after
+a Bluetooth controller connects, the kernel logs:
+
+  Voluntary context switch within RCU read-side critical section!
+
+Use ieee80211_iterate_stations_mtx(), which needs the wiphy lock instead.
+_run_coex(), the way in here, already asserts that lock.
+
+Found and written by ChronoStriker1 (issue #48). Not specific to the BC-250 and
+not in mainline yet (checked 2026-12-23): drop it when mainline has it.
+
+--- a/drivers/net/wireless/realtek/rtw89/coex.c
++++ b/drivers/net/wireless/realtek/rtw89/coex.c
+@@ -6805,9 +6805,9 @@
+ 	data.tx_retry = tx_retry;
+ 	data.reenable = reenable;
+ 
+-	ieee80211_iterate_stations_atomic(rtwdev->hw,
+-					  rtw89_tx_time_iter,
+-					  &data);
++	ieee80211_iterate_stations_mtx(rtwdev->hw,
++				       rtw89_tx_time_iter,
++				       &data);
+ }
+ 
+ static void _set_phl_bt_slot_req(struct rtw89_dev *rtwdev)

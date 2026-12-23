@@ -20,7 +20,7 @@ patches/linux-cachyos-rc/
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
-`patches/linux-cachyos` is now a copy of the 7.4-rc7 set: all forty-six patches apply to a
+`patches/linux-cachyos` is now a copy of the 7.4-rc7 set: all forty-seven patches apply to a
 clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
 `0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
 moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
@@ -103,7 +103,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-six BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers:
+The stable and BORE kernels carry these forty-seven BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -152,6 +152,7 @@ The stable and BORE kernels carry these forty-six BC-250 patches in `patches/lin
 0044-bc250-dynamic-uma-scanout.patch
 0045-ch7218-dsc-status-check.patch
 0046-bc250-pcon-frl-bpc.patch
+0047-rtw89-coex-iterate-stations-mtx.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -205,6 +206,7 @@ freezes the BC-250 and is parked in `disabled/bc250-vcn.patch` in both sets):
 0044-bc250-dynamic-uma-scanout.patch
 0045-ch7218-dsc-status-check.patch
 0046-bc250-pcon-frl-bpc.patch
+0047-rtw89-coex-iterate-stations-mtx.patch
 ```
 
 `amdgpu-vm-update-ctx.patch` and `amdgpu-vm-explicit-sync-prt-unmaps.patch`
@@ -890,6 +892,14 @@ helper returns before touching anything. Plumbing mirrors the CH7218 quirk
 right after the quirk's DSC restore in `retrieve_link_cap()`, where
 `dongle_type` is already known — which also means it must be regenerated
 whenever the quirk patch changes.
+
+### Realtek rtw89 USB Wi-Fi: no register access under RCU
+
+`rtw89-coex-iterate-stations-mtx.patch` (`0047`), from ChronoStriker1 (issue
+#48). An upstream driver bug, not BC-250 specific: with an RTL8851BU USB adapter
+the kernel warned once per boot about a context switch inside an RCU section when
+a Bluetooth controller connected. The station walk now relies on the wiphy lock,
+which its caller already holds. Drop it when mainline has the fix.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 
