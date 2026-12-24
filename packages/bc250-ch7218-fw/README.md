@@ -129,7 +129,7 @@ to a sink that has gone to sleep. Treat it as an experiment, and go back to
 07.00.54 (licence MIT-0) and agreed to a built image being shipped here. This is his release 3, unchanged.
 It contains the watchdog fix of `tmds`, and among other things:
 
-- the DSC capability and PPS fixes, for block noise or no picture in DSC modes such as 4K120;
+- the DSC capability and PPS fixes, for DSC modes such as 4K120 (see the known problem below);
 - VRR and FreeSync fixes, including VRR on displays with a maximum of 60 Hz;
 - FRL training that starts again by itself after an AV receiver has switched back to this input, and a
   fix for a clock that stays stopped after a mode change behind a receiver;
@@ -139,6 +139,13 @@ His repository describes every patch, and has the tools to read the logs.
 
 **Status:** built and simulated here, not flashed by us yet. The author reports it working on his adapters,
 also behind a Denon receiver.
+
+**Known problem: noise blocks with DSC (4K120).** One user (LG CX, 4K120 HDR with VRR) got rectangular noise
+blocks on the first boot with this release, and they stayed until the link was re-detected
+([#40](https://github.com/MastaG/linux-cachyos-bc250/issues/40)). The stock 07.00.54 firmware can have the same
+error, and the author confirms that release 3 does not fix it. If you see this, the kernel option
+`amdgpu.cs_dsc_poll_ms=10000` (kernel 7.4.0-1.537 or newer, off by default) checks for the error every 10 seconds
+and re-detects the link when it stays. That option has not been confirmed on hardware yet.
 
 The image is reproducible. With `sdcc`, `python` and `binutils` installed:
 
