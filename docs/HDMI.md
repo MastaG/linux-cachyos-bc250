@@ -554,13 +554,13 @@ ruled out, is in
 
 The UGREEN DisplayPort to HDMI 2.1 adapter (DP134 / DP135, a Chrontel CH7218A) has a firmware problem that shows up as a **black picture that never comes back**: a few minutes after the picture starts, the adapter stops resending the HDMI scrambling setup, so anything that resets the TV or receiver's HDMI state without dropping the link for long (an AV receiver input switch, a TV standby and wake) leaves no signal while the DisplayPort side still looks healthy. See the [package README](../packages/bc250-ch7218-fw/README.md) for the analysis.
 
-`bc250-ch7218-fw` ships UGREEN's own Linux updater, UGREEN's `07.00.54` firmware unchanged (`original`, the last version with VRR support), UGREEN's latest `07.00.69` (`ugreen-69`, without VRR support), and two copies with a one-byte watchdog timer fix (`tmds` on 54, `tmds-69` on 69; and an untested `tmds-frl`). Use a `tmds` image if you get link or picture loss after equipment has been turned off, or after the adapter's input was inactive for a while. Nothing in it runs by itself and it is **not** part of `linux-cachyos-bc250-meta`. You flash by hand, from SSH:
+`bc250-ch7218-fw` ships UGREEN's own Linux updater, UGREEN's `07.00.54` firmware unchanged (`original`, the last version with VRR support), UGREEN's latest `07.00.69` (`ugreen-69`, without VRR support), and two copies with a one-byte watchdog timer fix (`tmds` on 54, `tmds-69` on 69; and an untested `tmds-frl`). It also has `humdrum-3`, [humdrum725's](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware) patched build of 54 with fixes for DSC, VRR and AV receivers, which we have not flashed ourselves yet. Use a `tmds` image if you get link or picture loss after equipment has been turned off, or after the adapter's input was inactive for a while. Nothing in it runs by itself and it is **not** part of `linux-cachyos-bc250-meta`. You flash by hand, from SSH:
 
 ```bash
 sudo pacman -S bc250-ch7218-fw
 sudo bc250-ch7218-flash status                 # finds the adapter and reads its firmware version
 sudo bc250-ch7218-flash flash tmds --dry-run   # every check, no write
-sudo bc250-ch7218-flash flash tmds             # or: original | tmds-frl | ugreen-69 | tmds-69
+sudo bc250-ch7218-flash flash tmds             # or: original | tmds-frl | ugreen-69 | tmds-69 | humdrum-3
 ```
 
 It only touches an adapter on firmware `07.00.xx` (`07.00.54` or an older build, which it then also brings up to 54, as UGREEN's own update does), checks the image against its checksum first, and asks you to type `flash`. The new firmware runs after the adapter is power-cycled; `flash original` goes back to UGREEN's. Flashing firmware carries a small risk of leaving a device unusable if the write is interrupted, so do not cut power while it runs. This package is not endorsed by UGREEN or Chrontel.

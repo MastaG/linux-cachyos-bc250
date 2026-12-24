@@ -21,7 +21,7 @@ stock-firmware adapter went black after about six minutes; with `tmds` flashed i
 survived a seven minute idle and a receiver input switch, and the author has not
 had a no-signal since.
 
-## The five images
+## The six images
 
 | name | file | what it is |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ had a no-signal since.
 | `tmds-frl` | `...07.00.54.nowatchdog-tmds+frl.IMG` | `tmds` plus the same change to the FRL monitor (a second byte). Untested. |
 | `ugreen-69` | `CH7218A-IMG.G000.07.00.69.IMG` | UGREEN's latest firmware (07.00.69), byte for byte, sent to the author after he reported the problem to them. **Latest firmware, without VRR support.** See below. |
 | `tmds-69` | `...07.00.69.nowatchdog-tmds.IMG` | Latest firmware (07.00.69) with the watchdog timer fix, for people who get a black screen after the input has not been active for a while (TV or AV receiver off, or another input active). We saw this with this version on both the TV and our Denon receiver. No VRR support. |
+| `humdrum-3` | `...07.00.03.humdrum725.IMG` | [humdrum725's release 3](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware/releases/tag/v07.00.03): 07.00.54 with 19 patches for DSC, VRR, FRL and AV receivers. Reports itself as 07.00.03. **We have not flashed it yet**; its author has tested it on hardware. See below. |
 
 Exactly what differs from `original` (file offsets; the image is
 `[length u16 LE][code][16-bit sum of the code, LE]`):
@@ -40,7 +41,7 @@ Exactly what differs from `original` (file offsets; the image is
 | `0x27C0` | `0x14` | `0x14` | `0x00` | `DEC A` becomes `NOP` in the FRL monitor |
 | `0x6DF2` | `EA` | `D6` | `C2` | low byte of the stored checksum |
 
-Nothing else differs. The repository's tests rebuild all the fixed images from their stock images
+Nothing else differs. The repository's tests rebuild these fixed images from their stock images
 and compare them byte for byte.
 
 ### About `ugreen-69` and `tmds-69`
@@ -122,6 +123,36 @@ because a watchdog that never gives up could, in principle, keep retraining a li
 to a sink that has gone to sleep. Treat it as an experiment, and go back to
 `tmds` or `original` if the picture misbehaves.
 
+### About `humdrum-3`
+
+[humdrum725](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware) publishes a set of patches for
+07.00.54 (licence MIT-0) and agreed to a built image being shipped here. This is his release 3, unchanged.
+It contains the watchdog fix of `tmds`, and among other things:
+
+- the DSC capability and PPS fixes, for block noise or no picture in DSC modes such as 4K120;
+- VRR and FreeSync fixes, including VRR on displays with a maximum of 60 Hz;
+- FRL training that starts again by itself after an AV receiver has switched back to this input, and a
+  fix for a clock that stays stopped after a mode change behind a receiver;
+- link counters and logs that his tools can read.
+
+His repository describes every patch, and has the tools to read the logs.
+
+**Status:** built and simulated here, not flashed by us yet. The author reports it working on his adapters,
+also behind a Denon receiver.
+
+The image is reproducible. With `sdcc`, `python` and `binutils` installed:
+
+```
+git clone https://github.com/humdrum725/bc250-ugreen-ch7218-firmware && cd bc250-ugreen-ch7218-firmware
+git checkout v07.00.03
+python3 build/build.py --stock /usr/share/bc250-ch7218-fw/firmware/CH7218A-IMG.G000.07.00.54.IMG --release 3 r3
+sha256sum out/r3.IMG    # 16ca51f5a0c7c5ef71769a573f7da65c752fa811a1bd6762e5d2078926fde039
+sh sim/run-all.sh out/r3.bin
+```
+
+The number 07.00.03 is the release number of the patch set, not an older UGREEN firmware. To go back, flash
+`original` or `tmds`.
+
 ## Where the files come from
 
 - `ch7218_fwu` is UGREEN's own Linux updater for this adapter, unmodified
@@ -130,16 +161,16 @@ to a sink that has gone to sleep. Treat it as an experiment, and go back to
 - `ugreen-69` is the 07.00.69 image UGREEN e-mailed (a Mediafire link) on 2026-10-10, unmodified
   (sha256 `d9164ad45fc3219501828c422c7d1d62d8442459ea8066f805d2cb526483ed6d`).
 - UGREEN distributes this firmware and updater to the end users of the adapter.
-  This package mirrors them, plus the two fixed images, so people with the same
+  This package mirrors them, plus the fixed images, so people with the same
   adapter can install them from one place. It is not endorsed by UGREEN or
   Chrontel. If either company asks for a file to be removed, it will be.
 
 ## Using it
 
 ```
-bc250-ch7218-flash list                         # the five images and their checksums
+bc250-ch7218-flash list                         # the six images and their checksums
 sudo bc250-ch7218-flash status                  # find the adapter, read its firmware version
-sudo bc250-ch7218-flash flash tmds              # flash one of: original | tmds | tmds-frl | ugreen-69 | tmds-69
+sudo bc250-ch7218-flash flash tmds              # flash one of: original | tmds | tmds-frl | ugreen-69 | tmds-69 | humdrum-3
 sudo bc250-ch7218-flash flash tmds --dry-run    # do every check, write nothing
 ```
 
@@ -178,7 +209,7 @@ outside that namespace changes.
 Flash `original` at any time to return to UGREEN's firmware. The updater reads the
 flash back and compares it, so `Update Success` means the data matched. `original`,
 `tmds` and `tmds-frl` report the same version number, so `status` cannot tell those
-three apart; it shows the last image this tool flashed. `ugreen-69` reports 07.00.69.
+three apart; it shows the last image this tool flashed. `ugreen-69` reports 07.00.69 and `humdrum-3` reports 07.00.03.
 
 If a write is interrupted or reports an error, do not power the adapter off.
 Run the same command again. Interrupting a flash can in principle leave the
