@@ -444,7 +444,7 @@ it was not needed is worse than not firing.
 
 ### Settings
 
-All five can be changed at boot on the kernel command line, or written live under
+They can all be changed at boot on the kernel command line, or written live under
 `/sys/module/amdgpu/parameters/`.
 
 | Parameter | Default | What it does |
@@ -453,6 +453,9 @@ All five can be changed at boot on the kernel command line, or written live unde
 | `amdgpu.cs_relink_delay_ms` | `250` | How long after the mode is set to run the re-detect. |
 | `amdgpu.cs_relink_cooldown_ms` | `10000` | Shortest time allowed between two re-detects. Stops any possibility of it retriggering itself in a loop. |
 | `amdgpu.cs_relink_at_boot` | `0` | **Off.** Also re-detect once on the first screen of a boot, for the case where the adapter was already stuck before the machine started. Experimental — see below. |
+| `amdgpu.cs_relink_force_modeset` | `0` | **Off.** For adapters that don't report themselves as an HDMI converter; see [Picture stays pink or black after plugging in the cable](#picture-stays-pink-or-black-after-plugging-in-the-cable-opt-in). |
+| `amdgpu.cs_relink_detour` | `0` | **Off.** With the option above: go through 4K30 and back to 4K60 after the re-detect. |
+| `amdgpu.cs_relink_detour_ms` | `2000` | How long to hold the lower refresh rate (at most 30000). |
 | `amdgpu.cs_relink_debug` | `1` | Log what it does. Off with `0`. |
 
 To turn it off without rebooting:
@@ -469,6 +472,24 @@ sudo dmesg | grep 'bc250 relink'
 
 A normal short switch logs `blank was 110 ms, under the 3000 ms threshold`. A
 recovery logs `arming a forced re-detect` followed by `forced re-detect: done`.
+
+### Picture stays pink or black after plugging in the cable (opt-in)
+
+Some DisplayPort to HDMI cables with the same CH7218 chip don't tell the driver
+that they are an HDMI converter. On such a cable (NEXI NX-DPHD21C, issue #20), a
+4K60 picture stayed pink or flickering black when the cable was plugged in after
+booting, and a re-detect alone didn't help. Switching to 4K30 and back to 4K60 did.
+
+These options let the driver do that by itself:
+
+```text
+amdgpu.cs_relink_at_boot=1 amdgpu.cs_relink_force_modeset=1 amdgpu.cs_relink_detour=1
+```
+
+The TV changes mode twice, about two seconds apart. If the display has no lower
+refresh rate at that resolution, the output is switched off and on instead. It also
+runs after every blank that is long enough for a re-detect. Tested on that one
+cable, and off by default: leave it off if your picture comes back normally.
 
 ### The boot case (experimental, off by default)
 
@@ -554,7 +575,7 @@ ruled out, is in
 
 The UGREEN DisplayPort to HDMI 2.1 adapter (DP134 / DP135, a Chrontel CH7218A) has a firmware problem that shows up as a **black picture that never comes back**: a few minutes after the picture starts, the adapter stops resending the HDMI scrambling setup, so anything that resets the TV or receiver's HDMI state without dropping the link for long (an AV receiver input switch, a TV standby and wake) leaves no signal while the DisplayPort side still looks healthy. See the [package README](../packages/bc250-ch7218-fw/README.md) for the analysis.
 
-`bc250-ch7218-fw` ships UGREEN's own Linux updater, UGREEN's `07.00.54` firmware unchanged (`original`, the last version with VRR support), UGREEN's latest `07.00.69` (`ugreen-69`, without VRR support), and two copies with a one-byte watchdog timer fix (`tmds` on 54, `tmds-69` on 69; and an untested `tmds-frl`). It also has `humdrum-3`, [humdrum725's](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware) patched build of 54 with fixes for DSC, VRR and AV receivers, which we have not flashed ourselves yet. Use a `tmds` image if you get link or picture loss after equipment has been turned off, or after the adapter's input was inactive for a while. Nothing in it runs by itself and it is **not** part of `linux-cachyos-bc250-meta`. You flash by hand, from SSH:
+`bc250-ch7218-fw` ships UGREEN's own Linux updater, UGREEN's `07.00.54` firmware unchanged (`original`, the last version with VRR support), UGREEN's latest `07.00.69` (`ugreen-69`, without VRR support), and two copies with a one-byte watchdog timer fix (`tmds` on 54, `tmds-69` on 69; and an untested `tmds-frl`). It also has `humdrum-3`, [humdrum725's](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware) patched build of 54 with fixes for DSC, VRR and AV receivers, which we have not flashed ourselves yet. One user got [noise blocks at 4K120 with it](https://github.com/MastaG/linux-cachyos-bc250/issues/40) on the first boot. Use a `tmds` image if you get link or picture loss after equipment has been turned off, or after the adapter's input was inactive for a while. Nothing in it runs by itself and it is **not** part of `linux-cachyos-bc250-meta`. You flash by hand, from SSH:
 
 ```bash
 sudo pacman -S bc250-ch7218-fw

@@ -58,6 +58,28 @@ braces for a converter that reports no dongle type; on this board that arm
 never fires, because DC labels the stream SIGNAL_TYPE_DISPLAY_PORT and
 treats the converter as transparent.
 
+cs_relink_force_modeset (OFF by default; with it off nothing here differs
+from before) adds two things, for adapters like the CH7218 cable in issue
+#20:
+- A DP sink whose EDID describes an HDMI sink (the EDID's HDMI vendor
+  block, DC's sink->edid_caps.edid_hdmi) counts as a converter too. That
+  cable declares no downstream port (DPCD 0x0005 = 0), so DC reads
+  dongle_type as none and treats it as a plain DP sink. A native DP
+  monitor's EDID carries no HDMI vendor block.
+- After the re-detect, the CRTC is switched off and on again with two
+  atomic commits (the legacy DPMS path). A re-detect alone does not
+  reprogram an unchanged stream: DM keeps it when the timing is the same,
+  and DC keeps the link when sink and timing are the same. Removing the
+  stream and adding it back is the full sequence a real mode change gets:
+  link off, link training, FEC. On that cable only such a mode change
+  brought the picture back after a hotplug; trigger_hotplug did not.
+- With cs_relink_detour as well, the off/on is replaced by a detour: the
+  same resolution at a lower refresh (4K60 -> 4K30) for cs_relink_detour_ms,
+  then the original mode again. On that cable an off/on at the unchanged
+  4K60 timing gave a flickering black screen instead of the pink one, while
+  a mode change to 4K30 gave a picture and a later change back to 4K60
+  kept it. Falls back to the off/on when no such mode is listed.
+
 What is verified: the mechanism arms on every blank over the threshold,
 recovers each time, leaves shorter blanks alone, and has not looped. What is
 not verified is that each recovery was necessary, since with the patch
@@ -85,15 +107,18 @@ Parameters (all runtime-writable under /sys/module/amdgpu/parameters/):
   amdgpu.cs_relink_delay_ms=250       how long after the commit to run it
   amdgpu.cs_relink_cooldown_ms=10000  minimum spacing between re-detects
   amdgpu.cs_relink_at_boot=0          also re-detect once on the first bring-up
+  amdgpu.cs_relink_force_modeset=0    HDMI-EDID DP sinks count, and a CRTC off/on after the re-detect
+  amdgpu.cs_relink_detour=0           with force_modeset: a lower-rate mode and back instead of the off/on
+  amdgpu.cs_relink_detour_ms=2000     how long to hold the lower-rate mode
   amdgpu.cs_relink_debug=1            log arm / run / skip
 
 ---
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index 7d7214cb0b11..1f202ae48a72 100644
+index e2b9be0887a8..37dc0e447e14 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -101,6 +101,402 @@
+@@ -101,6 +101,660 @@
  #include <drm/drm_vblank.h>
  #include <drm/drm_colorop.h>
  #include <drm/drm_gem_atomic_helper.h>
@@ -187,6 +212,44 @@ index 7d7214cb0b11..1f202ae48a72 100644
 +		 "BC-250: also force one link re-detect on the first bring-up after boot (0 = disabled (default), 1 = enabled)");
 +
 +/*
++ * For adapters DC does not see as a converter, and for which a re-detect is
++ * not enough (issue #20: a CH7218 cable that declares no downstream port).
++ *
++ * When set, a DP sink with an HDMI EDID counts as a converter, and every
++ * forced re-detect ends with the CRTC switched off and on again, so the
++ * stream is removed and added back: link off, link training, FEC, exactly as
++ * on a real mode change. A re-detect alone leaves an unchanged stream and its
++ * link as they are.
++ *
++ * OFF by default: with it off nothing in this patch behaves differently.
++ */
++static bool cs_relink_force_modeset;
++module_param(cs_relink_force_modeset, bool, 0644);
++MODULE_PARM_DESC(cs_relink_force_modeset,
++		 "BC-250: treat a DP sink with an HDMI EDID as a converter and end each forced re-detect with a CRTC off/on (0 = disabled (default), 1 = enabled)");
++
++/*
++ * With cs_relink_force_modeset: replace the CRTC off/on by a detour through a
++ * lower-rate timing at the same resolution (4K60 -> 4K30), held for
++ * cs_relink_detour_ms, then the original mode again. On the CH7218 cable in
++ * issue #20 a CRTC off/on at the unchanged 4K60 timing turned the pink screen
++ * into a flickering black one, while a userspace mode change to 4K30 brought
++ * the picture back at once and a later change back to 4K60 kept it. If the
++ * sink lists no lower-rate mode at that resolution, the CRTC off/on is used.
++ *
++ * OFF by default.
++ */
++static bool cs_relink_detour;
++module_param(cs_relink_detour, bool, 0644);
++MODULE_PARM_DESC(cs_relink_detour,
++		 "BC-250: with cs_relink_force_modeset, go through a lower-rate mode at the same resolution and back instead of a CRTC off/on (0 = disabled (default), 1 = enabled)");
++
++static uint cs_relink_detour_ms = 2000;
++module_param(cs_relink_detour_ms, uint, 0644);
++MODULE_PARM_DESC(cs_relink_detour_ms,
++		 "BC-250: how long to hold the cs_relink_detour mode before setting the original mode again, in ms (max 30000)");
++
++/*
 + * How long after boot a bring-up still counts as "the first one".
 + *
 + * Without a bound the one shot is spent whenever a stream first appears on the
@@ -221,6 +284,13 @@ index 7d7214cb0b11..1f202ae48a72 100644
 + * converter that does not report a dongle type; on this board that arm never
 + * fires, because DC labels the stream SIGNAL_TYPE_DISPLAY_PORT and treats the
 + * converter as transparent.
++ *
++ * With cs_relink_force_modeset, a DP sink whose EDID describes an HDMI sink is
++ * accepted too. Some adapters declare no downstream port (DPCD 0x0005
++ * DOWNSTREAMPORT_PRESENT = 0), so dongle_type reads DISPLAY_DONGLE_NONE and DC
++ * treats them as a plain DP sink (a CH7218 cable, issue #20). A native DP
++ * monitor's EDID has no HDMI vendor block, so real DP monitors still do not
++ * qualify.
 + */
 +static bool cs_relink_stream_is_pcon(const struct dc_stream_state *stream)
 +{
@@ -235,6 +305,11 @@ index 7d7214cb0b11..1f202ae48a72 100644
 +
 +	if (link->connector_signal == SIGNAL_TYPE_DISPLAY_PORT &&
 +	    dc_is_hdmi_signal(stream->signal))
++		return true;
++
++	if (cs_relink_force_modeset &&
++	    link->connector_signal == SIGNAL_TYPE_DISPLAY_PORT &&
++	    stream->sink && stream->sink->edid_caps.edid_hdmi)
 +		return true;
 +
 +	return link->dpcd_caps.dongle_type == DISPLAY_DONGLE_DP_HDMI_CONVERTER ||
@@ -406,6 +481,206 @@ index 7d7214cb0b11..1f202ae48a72 100644
 +}
 +
 +/*
++ * cs_relink_force_modeset: one blocking atomic commit that only changes the
++ * CRTC's active flag, the same commit the legacy DPMS property makes
++ * (drm_atomic_connector_commit_dpms). Off removes the stream, so DC disables
++ * the link; on adds a new stream with no old one to compare against, so DC
++ * runs the full enable: link training, then FEC/DSC. A plain forced modeset
++ * is not enough, because DM drops mode_changed for an unchanged stream and
++ * DC keeps the link of a stream with the same sink and timing.
++ *
++ * Called with drm_modeset_lock_all() held, from the work below, never from the
++ * commit path. Our own commits do not re-arm: cs_relink_running is set, which
++ * makes cs_relink_note_stream_off() and cs_relink_arm_if_needed() return early.
++ */
++static int cs_relink_commit_crtc(struct drm_device *dev,
++				 struct drm_crtc *crtc, bool active,
++				 const struct drm_display_mode *mode)
++{
++	struct drm_atomic_commit *state;
++	struct drm_crtc_state *crtc_state;
++	int ret;
++
++	state = drm_atomic_commit_alloc(dev);
++	if (!state)
++		return -ENOMEM;
++
++	state->acquire_ctx = dev->mode_config.acquire_ctx;
++
++	crtc_state = drm_atomic_get_crtc_state(state, crtc);
++	if (IS_ERR(crtc_state)) {
++		ret = PTR_ERR(crtc_state);
++		goto out;
++	}
++
++	/* cs_relink_detour: a new mode makes it a full modeset as well. */
++	if (mode) {
++		ret = drm_atomic_set_mode_for_crtc(crtc_state, mode);
++		if (ret)
++			goto out;
++	}
++
++	crtc_state->active = active;
++	ret = drm_atomic_commit(state);
++out:
++	drm_atomic_commit_put(state);
++	return ret;
++}
++
++/* Returns NULL on success, else what went wrong (for the debug line). */
++static const char *cs_relink_cycle_crtc(struct drm_device *dev,
++					struct drm_connector *connector)
++{
++	struct drm_crtc *crtc;
++	int ret;
++
++	crtc = connector->state ? connector->state->crtc : NULL;
++	if (!crtc || !crtc->state->enable || !crtc->state->active)
++		return "CRTC off/on skipped, no active CRTC";
++
++	ret = cs_relink_commit_crtc(dev, crtc, false, NULL);
++	if (ret) {
++		pr_warn("bc250 relink: CRTC off failed (%d)\n", ret);
++		return "CRTC off failed";
++	}
++
++	ret = cs_relink_commit_crtc(dev, crtc, true, NULL);
++	if (ret) {
++		/* Should not happen: the same state was active a moment ago. */
++		pr_warn("bc250 relink: CRTC on failed (%d), retrying once\n", ret);
++		ret = cs_relink_commit_crtc(dev, crtc, true, NULL);
++	}
++	if (ret) {
++		pr_err("bc250 relink: CRTC on failed again (%d), display stays off until the next modeset\n",
++		       ret);
++		return "CRTC on failed";
++	}
++
++	return NULL;
++}
++
++/*
++ * cs_relink_detour: the lower-rate mode to go through. Same resolution, so the
++ * planes need no change; the highest refresh at or below half the current one
++ * (4K60 -> 4K30, the change that brought the picture back in issue #20), else
++ * the lowest-clock mode below the current clock. Needs mode_config.mutex.
++ */
++static bool cs_relink_pick_detour(struct drm_connector *connector,
++				  const struct drm_display_mode *cur,
++				  struct drm_display_mode *out)
++{
++	const struct drm_display_mode *m, *best = NULL, *lowest = NULL;
++	int cur_hz = drm_mode_vrefresh(cur);
++
++	list_for_each_entry(m, &connector->modes, head) {
++		int hz = drm_mode_vrefresh(m);
++
++		if (m->hdisplay != cur->hdisplay || m->vdisplay != cur->vdisplay ||
++		    (m->flags & DRM_MODE_FLAG_INTERLACE) || m->clock >= cur->clock)
++			continue;
++
++		if (hz * 2 <= cur_hz + 1 &&
++		    (!best || hz > drm_mode_vrefresh(best)))
++			best = m;
++		if (!lowest || m->clock < lowest->clock)
++			lowest = m;
++	}
++
++	if (!best)
++		best = lowest;
++	if (!best)
++		return false;
++
++	drm_mode_copy(out, best);
++	return true;
++}
++
++/*
++ * cs_relink_detour: set the detour mode, hold it, set the original mode again.
++ * Each step takes and drops drm_modeset_lock_all() itself, so userspace is not
++ * blocked during the hold; if userspace sets a mode of its own meanwhile, that
++ * one is left alone. Returns the outcome for the debug line.
++ */
++static const char *cs_relink_detour_crtc(struct drm_device *dev,
++					 struct drm_connector *connector)
++{
++	struct drm_display_mode orig = {}, detour = {};
++	struct drm_crtc *crtc = NULL;
++	const char *err;
++	bool found;
++	int ret;
++
++	drm_modeset_lock_all(dev);
++	if (connector->state && connector->state->crtc &&
++	    connector->state->crtc->state->enable &&
++	    connector->state->crtc->state->active) {
++		crtc = connector->state->crtc;
++		drm_mode_copy(&orig, &crtc->state->mode);
++	}
++	drm_modeset_unlock_all(dev);
++	if (!crtc)
++		return "detour skipped, no active CRTC";
++
++	/* connector->modes is protected by mode_config.mutex, taken outside
++	 * the modeset locks as the probe helpers do.
++	 */
++	mutex_lock(&dev->mode_config.mutex);
++	found = cs_relink_pick_detour(connector, &orig, &detour);
++	mutex_unlock(&dev->mode_config.mutex);
++
++	drm_modeset_lock_all(dev);
++	if (connector->state->crtc != crtc || !crtc->state->active ||
++	    !drm_mode_equal(&crtc->state->mode, &orig)) {
++		drm_modeset_unlock_all(dev);
++		return "detour skipped, the mode changed meanwhile";
++	}
++
++	if (!found) {
++		pr_info("bc250 relink: no lower-rate mode at %dx%d, using the CRTC off/on instead\n",
++			orig.hdisplay, orig.vdisplay);
++		err = cs_relink_cycle_crtc(dev, connector);
++		drm_modeset_unlock_all(dev);
++		return err ? err : "done, no detour mode, CRTC cycled off/on";
++	}
++
++	if (cs_relink_debug)
++		pr_info("bc250 relink: detour " DRM_MODE_FMT " -> " DRM_MODE_FMT " for %u ms\n",
++			DRM_MODE_ARG(&orig), DRM_MODE_ARG(&detour),
++			min(cs_relink_detour_ms, 30000U));
++
++	ret = cs_relink_commit_crtc(dev, crtc, true, &detour);
++	drm_modeset_unlock_all(dev);
++	if (ret) {
++		pr_warn("bc250 relink: detour modeset failed (%d)\n", ret);
++		return "detour modeset failed, mode unchanged";
++	}
++
++	msleep(min(cs_relink_detour_ms, 30000U));
++
++	drm_modeset_lock_all(dev);
++	if (connector->state->crtc != crtc || !crtc->state->active ||
++	    !drm_mode_equal(&crtc->state->mode, &detour)) {
++		drm_modeset_unlock_all(dev);
++		return "done, userspace set a mode during the detour, left as is";
++	}
++
++	ret = cs_relink_commit_crtc(dev, crtc, true, &orig);
++	if (ret) {
++		pr_warn("bc250 relink: setting the original mode failed (%d), retrying once\n",
++			ret);
++		ret = cs_relink_commit_crtc(dev, crtc, true, &orig);
++	}
++	drm_modeset_unlock_all(dev);
++	if (ret) {
++		pr_err("bc250 relink: original mode failed again (%d), staying at the detour mode until the next modeset\n",
++		       ret);
++		return "original mode failed, staying at the detour mode";
++	}
++
++	return "done, detour and back";
++}
++
++/*
 + * The recovery itself: the trigger_hotplug debugfs sequence, which is the only
 + * thing measured to bring the picture back once the converter has dropped its
 + * HDMI side. It runs from a workqueue precisely so drm_modeset_lock_all() below
@@ -419,6 +694,7 @@ index 7d7214cb0b11..1f202ae48a72 100644
 +	struct amdgpu_device *adev;
 +	struct drm_device *dev;
 +	const char *outcome;
++	const char *cycle_err;
 +	bool detected;
 +
 +	if (!connector) {
@@ -461,15 +737,22 @@ index 7d7214cb0b11..1f202ae48a72 100644
 +
 +	amdgpu_dm_update_connector_after_detect(aconnector);
 +
++	outcome = "done";
++
 +	drm_modeset_lock_all(dev);
 +	dm_restore_drm_connector_state(dev, connector);
++	if (cs_relink_force_modeset && !cs_relink_detour) {
++		cycle_err = cs_relink_cycle_crtc(dev, connector);
++		outcome = cycle_err ? cycle_err : "done, CRTC cycled off/on";
++	}
 +	drm_modeset_unlock_all(dev);
++
++	if (cs_relink_force_modeset && cs_relink_detour)
++		outcome = cs_relink_detour_crtc(dev, connector);
 +
 +	drm_kms_helper_connector_hotplug_event(connector);
 +
 +	mutex_unlock(&aconnector->hpd_lock);
-+
-+	outcome = "done";
 +
 +done:
 +	/*
@@ -496,7 +779,7 @@ index 7d7214cb0b11..1f202ae48a72 100644
  
  #include <media/cec-notifier.h>
  #include <acpi/video.h>
-@@ -885,6 +1281,11 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
+@@ -885,6 +1539,11 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
  {
  	int i;
  
@@ -508,7 +791,7 @@ index 7d7214cb0b11..1f202ae48a72 100644
  	if (adev->dm.vblank_control_workqueue) {
  		destroy_workqueue(adev->dm.vblank_control_workqueue);
  		adev->dm.vblank_control_workqueue = NULL;
-@@ -4780,6 +5181,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -4780,6 +5439,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  			 * stream is released.
  			 */
  			amdgpu_dm_ism_flush(&acrtc->ism);
@@ -517,7 +800,7 @@ index 7d7214cb0b11..1f202ae48a72 100644
  			dc_stream_release(dm_old_crtc_state->stream);
  		}
  	}
-@@ -4878,6 +5281,11 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -4878,6 +5539,11 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  			flush_workqueue(dm->vblank_control_workqueue);
  	}
  
@@ -529,7 +812,7 @@ index 7d7214cb0b11..1f202ae48a72 100644
  	dm_enable_per_frame_crtc_master_sync(dc_state);
  	mutex_lock(&dm->dc_lock);
  	dc_exit_ips_for_hw_access(dm->dc);
-@@ -5606,6 +6014,9 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+@@ -5606,6 +6272,9 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
  	/* Signal HW programming completion */
  	drm_atomic_helper_commit_hw_done(state);
  
