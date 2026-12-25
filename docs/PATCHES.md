@@ -917,7 +917,11 @@ compositor's 4K120 DSC modeset.
 After every modeset that enables DSC on a CH7218, the check reads
 DP_DSC_STATUS once, `amdgpu.cs_dsc_check_ms` (2000) later. A clean read ends
 it. An error is cleared and read again `amdgpu.cs_dsc_recheck_ms` (2000)
-later, and only an error that is back by then runs the relink's re-detect.
+later, and only an error that is back by then runs the relink's re-detect,
+followed by a full modeset (the display output goes off and on again; the
+screen is black for about two seconds). A re-detect alone leaves the stream up
+and did not last: the error was back after 11 s on an LG CX, while the full
+modeset removed the blocks on a Hisense (#40).
 The relink cooldown applies, and an error that comes back within 30 s of a
 re-detect the check started is logged and left until the next modeset, so
 it cannot loop. A healthy converter reads `0x00`, so the cost is one AUX read
@@ -927,9 +931,10 @@ start with `bc250 dsc check:`.
 The error can also start later: about a minute after the modeset, or during
 normal use (#40). `amdgpu.cs_dsc_poll_ms=10000` (default 0, off) repeats the
 check every 10 seconds while DSC is on, from the next modeset. It is opt-in
-because a re-detect blanks the picture for a moment, and it is not known
-whether the bit always means visible noise. It forces one re-detect in five
-minutes at most, then leaves it until the next modeset.
+because the repair blanks the picture for a moment, and it is not known
+whether the bit always means visible noise. It repairs once in five minutes at
+most, then leaves it until the next modeset. `amdgpu.cs_relink_force_modeset`
+is not needed for this.
 
 ### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
 

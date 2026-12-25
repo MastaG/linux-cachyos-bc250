@@ -4,8 +4,8 @@ After some warm reboots a CH7218 PCON keeps reporting a DSC decoder error
 (DP_DSC_STATUS 0x20f bit 2, CHUNK_LENGTH_ERROR) and shows rectangular blocks
 of noise every second or two, even idle. The DP side is clean: CR/EQ/symbol
 lock on all lanes, interlane aligned, zero symbol errors. Writing the bits
-back clears them and they are set again within five seconds. A forced
-re-detect (the trigger_hotplug sequence) fixes it immediately and for good,
+back clears them and they are set again within five seconds. The
+trigger_hotplug sequence (a full modeset) fixes it immediately and for good,
 as does a replug or another reboot. Reported on 7.3.9-1.512 with firmware
 07.00.54 at 3840x2160@120 RGB with DSC over HBR2 x4 (#40). The likely cause:
 the converter stays powered through a warm reboot, keeps its old decoder
@@ -17,7 +17,7 @@ seconds before the compositor's 4K120 DSC modeset where this goes wrong.
 So after every modeset that enables DSC on a CH7218, read DP_DSC_STATUS
 once, cs_dsc_check_ms (2000) later. A clean read ends it. An error is
 cleared and read again cs_dsc_recheck_ms (2000) later; only an error that
-is back by then forces the relink's re-detect. A healthy converter reads
+is back by then forces the relink's re-detect plus a CRTC off/on. A healthy converter reads
 0x00 and stays 0x00 after clearing (also on the reporter's board once
 re-detected), so this costs one AUX read per DSC modeset.
 
@@ -42,13 +42,48 @@ because a re-detect blanks the picture for a moment and it is not known whether
 the bit always means visible noise. Polling forces one re-detect in five
 minutes at most.
 
+The repair is a full modeset (2026-12-26): a bare re-detect leaves the stream
+up, and the error was back 11 s later (tijmenvn, LG CX, 7.4.0-1.541), while a
+CRTC off/on behind the re-detect removed the blocks and kept them away
+(hunterscompton, Hisense, same kernel, with cs_relink_force_modeset=1). The
+check now does that itself, whatever cs_relink_force_modeset says. The screen
+is black for about two seconds.
+
 ---
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index ce611bb3..b4f34d68 100644
+index 5465924e..b4a6ace4 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -498,6 +498,244 @@ static void cs_relink_work_fn(struct work_struct *work)
+@@ -241,6 +241,9 @@ MODULE_PARM_DESC(cs_relink_detour_ms,
+ static void cs_relink_work_fn(struct work_struct *work);
+ static DECLARE_DELAYED_WORK(cs_relink_work, cs_relink_work_fn);
+ 
++/* Set with cs_relink_running by a caller that needs a CRTC off/on as well. */
++static bool cs_relink_want_cycle;
++
+ /*
+  * Written from the atomic commit path, read by cs_relink_work_fn. The commit
+  * path is serialised against itself and the work only ever runs one at a time,
+@@ -720,7 +723,8 @@ static void cs_relink_work_fn(struct work_struct *work)
+ 
+ 	drm_modeset_lock_all(dev);
+ 	dm_restore_drm_connector_state(dev, connector);
+-	if (cs_relink_force_modeset && !cs_relink_detour) {
++	/* The DSC check always wants the full modeset (#40). */
++	if (cs_relink_force_modeset ? !cs_relink_detour : cs_relink_want_cycle) {
+ 		cycle_err = cs_relink_cycle_crtc(dev, connector);
+ 		outcome = cycle_err ? cycle_err : "done, CRTC cycled off/on";
+ 	}
+@@ -749,6 +753,7 @@ done:
+ 		cs_relink_last_run = jiffies ? jiffies : 1;
+ 	cs_relink_connector = NULL;
+ 	cs_relink_off_at = 0;
++	cs_relink_want_cycle = false;
+ 	cs_relink_running = false;
+ 
+ 	if (cs_relink_debug)
+@@ -756,6 +761,247 @@ done:
  			cs_relink_is_boot_run ? "boot" : "blank", outcome);
  }
  
@@ -59,7 +94,8 @@ index ce611bb3..b4f34d68 100644
 + * (DP_DSC_STATUS 0x20f, CHUNK_LENGTH_ERROR) and shows blocks of noise every
 + * second or two, on a DP link that is otherwise clean: lanes locked, zero
 + * symbol errors. Writing the bits back clears them, and they are set again
-+ * within seconds. A forced re-detect clears it for good, as does a replug.
++ * within seconds. A full modeset clears it for good, as does a replug; a bare
++ * re-detect helped for some seconds only, as it leaves the stream up.
 + * The converter stays powered through a warm reboot and apparently does not
 + * always take over the PPS sent with the new DSC enable (#40).
 + *
@@ -67,8 +103,9 @@ index ce611bb3..b4f34d68 100644
 + * bring-up, before the compositor's 4K120 DSC modeset where this goes wrong.
 + * So after every modeset that enables DSC on a CH7218, read DP_DSC_STATUS
 + * once. A clean read ends it. An error is cleared (write 1 to clear) and read
-+ * again; only an error that is back by then forces the same re-detect the
-+ * relink above runs. A healthy converter reads 0x00 here and stays 0x00
++ * again; only an error that is back by then forces the re-detect the relink
++ * above runs, with a CRTC off/on behind it (the cs_relink_force_modeset one,
++ * whether that is set or not). A healthy converter reads 0x00 here and stays 0x00
 + * after clearing, so this costs one AUX read per DSC modeset and nothing
 + * else.
 + *
@@ -281,11 +318,12 @@ index ce611bb3..b4f34d68 100644
 +		return;
 +	}
 +
-+	pr_info("bc250 dsc check: DSC error 0x%02x persists after clearing, forcing a re-detect\n",
++	pr_info("bc250 dsc check: DSC error 0x%02x persists after clearing, forcing a re-detect and a full modeset\n",
 +		status);
 +	cs_dsc_relink_at = jiffies ? jiffies : 1;
 +	cs_relink_connector = connector;
 +	cs_relink_is_boot_run = false;
++	cs_relink_want_cycle = true;
 +	cs_relink_running = true;
 +	schedule_delayed_work(&cs_relink_work, 0);
 +}
@@ -293,7 +331,7 @@ index ce611bb3..b4f34d68 100644
  #include <media/cec-notifier.h>
  #include <acpi/video.h>
  
-@@ -1285,6 +1523,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
+@@ -1543,6 +1789,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
  	int i;
  
  	/* BC-250: the relink work holds a bare connector pointer. */
@@ -302,7 +340,7 @@ index ce611bb3..b4f34d68 100644
  	cancel_delayed_work_sync(&cs_relink_work);
  	cs_relink_connector = NULL;
  	cs_relink_running = false;
-@@ -5289,6 +5529,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -5547,6 +5795,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  	 * have lost the converter's HDMI side.
  	 */
  	cs_relink_arm_if_needed(dev, &params);
@@ -311,7 +349,7 @@ index ce611bb3..b4f34d68 100644
  
  	dm_enable_per_frame_crtc_master_sync(dc_state);
  	mutex_lock(&dm->dc_lock);
-@@ -6037,6 +6279,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+@@ -6295,6 +6545,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
  
  	/* BC-250: run the forced re-detect once the modeset locks are gone. */
  	cs_relink_schedule_if_armed();

@@ -143,9 +143,10 @@ also behind a Denon receiver.
 **Known problem: noise blocks with DSC (4K120).** One user (LG CX, 4K120 HDR with VRR) got rectangular noise
 blocks on the first boot with this release, and they stayed until the link was re-detected
 ([#40](https://github.com/MastaG/linux-cachyos-bc250/issues/40)). The stock 07.00.54 firmware can have the same
-error, and the author confirms that release 3 does not fix it. If you see this, the kernel option
-`amdgpu.cs_dsc_poll_ms=10000` (kernel 7.4.0-1.537 or newer, off by default) checks for the error every 10 seconds
-and re-detects the link when it stays. That option has not been confirmed on hardware yet.
+error, and the author confirms that release 3 does not fix it. If you see this, use the kernel option
+`amdgpu.cs_dsc_poll_ms=10000` (off by default): it checks for the error every 10 seconds and sets the display mode
+again when it stays, which makes the screen black for about two seconds. Setting the mode again removed the blocks for
+a user with a Hisense TV. Kernels built before 26 December 2026 also need `amdgpu.cs_relink_force_modeset=1`.
 
 The image is reproducible. With `sdcc`, `python` and `binutils` installed:
 
