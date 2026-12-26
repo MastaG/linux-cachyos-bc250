@@ -939,7 +939,7 @@ normal use (#40). `amdgpu.cs_dsc_poll_ms=10000` (default 0, off) repeats the
 check every 10 seconds while DSC is on, from the next modeset. It is opt-in
 because the repair blanks the picture for a moment, and the bit does not always
 mean visible noise: on one cable it stayed set for 30 s with a clean picture (#50).
-**So only turn it on if you see blocks that stay.** It repairs once in five minutes at
+**So only turn it on if you see blocks that stay or keep flashing.** It repairs once in five minutes at
 most, then leaves it until the next modeset. `amdgpu.cs_relink_force_modeset`
 is not needed for this.
 
@@ -947,8 +947,9 @@ is not needed for this.
 first: it resets only the converter's DSC decoder (register `0x22D1`, bits 1 and 2, found by
 humdrum725 and huntyh, #50), which costs half a second to a second of black. If the error is
 back at the next read, the re-detect and the modeset follow as before. It runs once in five
-minutes at most. It is opt-in because it clears the error, but is only known to remove visible
-blocks on one cable (firmware 03.09.48); where the blocks stay without the error, the check
+minutes at most. It is opt-in because it clears the error, but is only known to have helped on
+one cable (firmware 03.09.48), whose blocks kept flashing in different places and did not come
+back in the next race; where the blocks stay without the error, the check
 would not go on to the full repair. Compiled, not run on hardware by us.
 
 ### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
