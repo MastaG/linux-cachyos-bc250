@@ -561,10 +561,13 @@ class KernelPatchSetTests(unittest.TestCase):
     RC_ONLY = {}
 
     # Patches in both sets that do something different on purpose, because the
-    # two series differ underneath, with the reason. Empty since the stable set
-    # moved to 7.4.0 (a copy of the 7.4-rc7 set, renumbered hunks only): both
-    # sets target 7.4 until the RC set moves to 7.5-rc1.
+    # two series differ underneath, with the reason.
     DIFFERENT_BY_SERIES = {}
+
+    # The RC set is left alone since 2026-12-26: CachyOS still builds 7.4-rc7
+    # there. When 7.5-rc1 comes, the whole stable set is taken over and rebased;
+    # set this to False then.
+    RC_SET_FROZEN = True
 
     @staticmethod
     def content_name(patch_name):
@@ -580,6 +583,8 @@ class KernelPatchSetTests(unittest.TestCase):
         return {cls.content_name(p.name): p for p in cls.RC.glob("*.patch")}
 
     def test_the_sets_differ_only_by_documented_carries(self):
+        if self.RC_SET_FROZEN:
+            self.skipTest("the RC set waits for 7.5-rc1")
         stable = self.stable_by_content()
         rc = self.rc_by_content()
         self.assertEqual(sorted(set(rc) - set(stable)), sorted(self.RC_ONLY),
@@ -604,6 +609,8 @@ class KernelPatchSetTests(unittest.TestCase):
         return touched, changed
 
     def test_shared_patches_do_the_same_thing_in_both_sets(self):
+        if self.RC_SET_FROZEN:
+            self.skipTest("the RC set waits for 7.5-rc1")
         stable = self.stable_by_content()
         rc = self.rc_by_content()
         for content_name in sorted(set(stable) & set(rc)):

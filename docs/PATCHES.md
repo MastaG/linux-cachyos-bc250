@@ -16,7 +16,7 @@ patches/linux-cachyos-rc/
 ```
 
 `patches/linux-cachyos` is applied to both `linux-cachyos-bc250` and `linux-cachyos-bore-bc250`, since `linux-cachyos` and `linux-cachyos-bore` are built from the same upstream source series.
-`patches/linux-cachyos-rc` is applied only to `linux-cachyos-rc-bc250`. The stable and BORE PKGBUILDs build `cachyos-7.4.0-1`; the RC set is regenerated against `cachyos-7.4-rc7-1` and stays there until 7.5-rc1.
+`patches/linux-cachyos-rc` is applied only to `linux-cachyos-rc-bc250`. The stable and BORE PKGBUILDs build `cachyos-7.4.0-5`. **The RC set is frozen since 2026-12-26**: it stays as it is on `cachyos-7.4-rc7-1`, without the newer changes of the stable set. When 7.5-rc1 comes, the whole stable set is taken over and rebased.
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
@@ -61,6 +61,13 @@ allocates a chain node under `amdgpu_vm_eviction_lock()`; without one the flush 
 moved PDEs flush through it, the PDE branch of `amdgpu_vm_update_pdes()` runs under the
 eviction lock). The other patches are unchanged and still apply without fuzz. Not run on a board.
 
+**Rebasing onto 7.4.0-5 (2026-12-26).** `cachyos-7.4.0-5` (package `7.4.0-6`) drops the rule
+that turned FreeSync off for HDMI and for an allowlisted PCON whose screen has no MCCS VCP
+code. `0019` worked around that rule and no longer applied: it lost those parts, plain HDMI
+screens (issue #46) get their VRR from upstream now, and only the SDP v1.3 packing for the
+PCON is left. 7.4-rc7 still has the rule, and the frozen RC set keeps the longer `0019`. The
+other patches still apply without fuzz. Not run on a board.
+
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
 applied in order to a clean `cachyos-7.4-rc1-1` tree and regenerated from it, keeping
@@ -81,8 +88,8 @@ what they do on 7.3 (the same files and the same changed lines); two were rewrit
   "applies" is not enough; check where each hunk lands.
 
 The RC kernel is built by CI again (`parked_kernel_rc=false` in the build workflow; set it
-to `true` to park it). From now on a change to a shared patch is made in both sets, each
-against its own tree.
+to `true` to park it). Its patch set is frozen until 7.5-rc1, so changes go into the stable
+set only.
 
 The directories stay separate because each kernel family is still prepared from its own upstream PKGBUILD and its own tag, and either tag can move on its own.
 
@@ -97,8 +104,7 @@ number) and asserts the shared ones are byte-identical in substance — the
 files touched and the lines changed — and that any patch existing in only one
 set is on an explicit, reasoned allow-list (empty since the 7.3 bump). A patch that does
 something different on purpose in the two series is on a
-second allow-list with the reason (empty since the stable set moved to 7.4.0; it held
-`0019`, `0030`, `0032` and others while stable was on 7.3). A patch added to one set and forgotten in the other
+second allow-list with the reason. Both checks are skipped while the RC set is frozen (`RC_SET_FROZEN`). A patch added to one set and forgotten in the other
 fails before CI ever builds it.
 
 ### Kernel patch set
@@ -931,10 +937,19 @@ start with `bc250 dsc check:`.
 The error can also start later: about a minute after the modeset, or during
 normal use (#40). `amdgpu.cs_dsc_poll_ms=10000` (default 0, off) repeats the
 check every 10 seconds while DSC is on, from the next modeset. It is opt-in
-because the repair blanks the picture for a moment, and it is not known
-whether the bit always means visible noise. It repairs once in five minutes at
+because the repair blanks the picture for a moment, and the bit does not always
+mean visible noise: on one cable it stayed set for 30 s with a clean picture (#50).
+**So only turn it on if you see blocks that stay.** It repairs once in five minutes at
 most, then leaves it until the next modeset. `amdgpu.cs_relink_force_modeset`
 is not needed for this.
+
+`amdgpu.cs_dsc_decoder_reset=1` (default 0, off; stable and BORE only) tries a smaller repair
+first: it resets only the converter's DSC decoder (register `0x22D1`, bits 1 and 2, found by
+humdrum725 and huntyh, #50), which costs half a second to a second of black. If the error is
+back at the next read, the re-detect and the modeset follow as before. It runs once in five
+minutes at most. It is opt-in because it clears the error, but is only known to remove visible
+blocks on one cable (firmware 03.09.48); where the blocks stay without the error, the check
+would not go on to the full repair. Compiled, not run on hardware by us.
 
 ### 8-bit 4K60 HDR through an FRL adapter: the PCON FRL colour-depth option
 
