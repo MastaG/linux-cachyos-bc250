@@ -273,6 +273,17 @@ decode DSC: drop the parameter, you are back to 4:2:2. Either outcome is
 useful to know — tell us which you got and the adapter's firmware version
 (`sudo dmesg | grep pcon_force_dsc` prints it).
 
+### Dolby Vision through an adapter (opt-in, experimental)
+
+`amdgpu.dv_pcon=1` on the kernel command line lets a player that prepares the Dolby
+Vision picture itself (Kodi with CroqueMr's Dolby Vision work) use a DP-to-HDMI adapter.
+It does nothing for other programs, and it does not add Dolby Vision to games or to
+streaming services.
+
+The adapter has to pass the picture on unchanged. If the TV shows its Dolby Vision badge
+but the colours are wrong (green and purple) or there is noise, the adapter alters the
+picture: remove the option again.
+
 ### 10-bit 4K60 through an FRL adapter (opt-in)
 
 Through a DP-to-HDMI 2.1 adapter, 4K60 HDR is sent as 8 bpc over TMDS even when

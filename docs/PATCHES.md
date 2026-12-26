@@ -20,7 +20,7 @@ patches/linux-cachyos-rc/
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
-`patches/linux-cachyos` is now a copy of the 7.4-rc7 set: all forty-seven patches apply to a
+`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048`: all forty-eight patches apply to a
 clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
 `0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
 moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
@@ -109,7 +109,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-seven BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers:
+The stable and BORE kernels carry these forty-eight BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -159,6 +159,7 @@ The stable and BORE kernels carry these forty-seven BC-250 patches in `patches/l
 0045-ch7218-dsc-status-check.patch
 0046-bc250-pcon-frl-bpc.patch
 0047-rtw89-coex-iterate-stations-mtx.patch
+0048-bc250-dv-through-pcon.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -966,6 +967,17 @@ is DP, the dongle is a DP-to-HDMI converter with `dp_hdmi_frl_max_link_bw_in_kbp
 `max_frl_rate_per_lane`; `edid_caps.max_frl_rate` is only filled with native FRL
 enabled). Opt-in because the converter must then pick an FRL rate the sink accepts;
 a CH7218 on stock firmware behind a Denon AVR showed black at 6G x4.
+
+### Dolby Vision through a DP-to-HDMI adapter
+
+`bc250-dv-through-pcon.patch` (`0048`, stable and BORE only: the RC set is frozen), off by default.
+CroqueMr's Standard DV transport (as ported to 7.3 in dangerouslaser/linux-ps5) plus a
+route through a converter. The player prepares the RGB picture; the driver keeps the
+bytes unchanged and sends the Dolby vendor InfoFrame and the AVI InfoFrame as SDPs
+(GSP3 and GSP6, the slot `0041` added), because DC sends neither on DisplayPort.
+`amdgpu.dv_pcon=1` (0444) offers the connector properties on DisplayPort;
+`amdgpu.dv_pcon_avi=0` (0644, next modeset) leaves the AVI packet out for testing.
+Needs `0041`.
 
 ### Solved: black screen from kernel takeover until a hotplug
 
