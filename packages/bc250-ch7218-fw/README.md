@@ -146,7 +146,9 @@ blocks on the first boot with this release, and they stayed until the link was r
 error, and the author confirms that release 3 does not fix it. If you see this, use the kernel option
 `amdgpu.cs_dsc_poll_ms=10000` (off by default): it checks for the error every 10 seconds and sets the display mode
 again when it stays, which makes the screen black for about two seconds. Setting the mode again removed the blocks for
-a user with a Hisense TV. Kernels built before 26 December 2026 also need `amdgpu.cs_relink_force_modeset=1`.
+a user with a Hisense TV. Only use it if you see blocks that stay: the error can also be set while the picture is
+fine, and the repair then makes the screen black for nothing. Kernels from 7.4.0-6 on also have
+`amdgpu.cs_dsc_decoder_reset=1` (off by default), which first tries a shorter reset. Kernels built before 26 December 2026 also need `amdgpu.cs_relink_force_modeset=1`.
 
 The image is reproducible. With `sdcc`, `python` and `binutils` installed:
 

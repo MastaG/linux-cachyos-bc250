@@ -31,6 +31,7 @@ Parameters (runtime-writable under /sys/module/amdgpu/parameters/):
   amdgpu.cs_dsc_check_ms=2000    delay after the modeset before the read, 0 = off
   amdgpu.cs_dsc_recheck_ms=2000  delay between clearing an error and the re-read
   amdgpu.cs_dsc_poll_ms=0        repeat the check this often while DSC is on, 0 = off
+  amdgpu.cs_dsc_decoder_reset=0  1 = first reset only the converter's DSC decoder
 amdgpu.cs_relink_debug=1 (the default) also logs clean reads.
 
 
@@ -49,10 +50,21 @@ CRTC off/on behind the re-detect removed the blocks and kept them away
 check now does that itself, whatever cs_relink_force_modeset says. The screen
 is black for about two seconds.
 
+Opt-in, cs_dsc_decoder_reset (2026-12-26): a smaller repair that is tried first.
+Bits 1 and 2 of the converter's register 0x22d1 reset its DSC decoder; its own
+firmware pulses them too. humdrum725 (firmware 07.00.54) and huntyh (03.09.48)
+use it over AUX: write "Ch" to DPCD 0xaffff, then register = DPCD 0xa0000 +
+address (#50). The screen is black for half a second to a second. It runs once
+in five minutes at most; if the error is back at the next read, the re-detect
+and the modeset follow as before. Off by default: huntyh saw it remove blocks,
+but on one LG B4 it did not remove noise, and a cleared error stops the check
+from doing the full repair. huntyh also saw the error stay set for 30 s with a
+clean picture, so the repeated check can blank a good picture.
+
 ---
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index 5465924e..b4a6ace4 100644
+index 5465924..39dc516 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 @@ -241,6 +241,9 @@ MODULE_PARM_DESC(cs_relink_detour_ms,
@@ -83,7 +95,7 @@ index 5465924e..b4a6ace4 100644
  	cs_relink_running = false;
  
  	if (cs_relink_debug)
-@@ -756,6 +761,247 @@ done:
+@@ -756,6 +761,321 @@ done:
  			cs_relink_is_boot_run ? "boot" : "blank", outcome);
  }
  
@@ -117,14 +129,24 @@ index 5465924e..b4a6ace4 100644
 + *   amdgpu.cs_dsc_check_ms=2000    delay after the modeset before the first read, 0 = off
 + *   amdgpu.cs_dsc_recheck_ms=2000  delay between clearing the error and reading again
 + *   amdgpu.cs_dsc_poll_ms=0        keep checking this often while DSC is on, 0 = off
++ *   amdgpu.cs_dsc_decoder_reset=0  1 = first reset only the converter's DSC decoder
 + * cs_relink_debug=1 logs the clean reads as well (not those of the polling).
 + *
 + * The error can also start later, in the middle of normal use (#40). With
 + * cs_dsc_poll_ms set, a clean check is followed by another one after that
 + * time, until DSC goes off, a read fails or the check gives up. Off by default:
-+ * a re-detect blanks the picture for a moment, and it is not known whether the
-+ * bit always means visible noise. So polling forces one re-detect in five
-+ * minutes at most, then gives up until the next modeset.
++ * a re-detect blanks the picture for a moment, and the bit does not always mean
++ * visible noise: huntyh's cable kept it set for 30 s with a clean picture. So
++ * polling forces one re-detect in five minutes at most, then gives up until the
++ * next modeset.
++ *
++ * cs_dsc_decoder_reset=1 tries a smaller repair first: pulse the reset of the
++ * converter's DSC decoder (register 0x22d1, bits 1 and 2, as its own firmware
++ * does), which costs about half a second to a second of black. If the error is
++ * back at the next read, or a reset ran within the last five minutes, the
++ * re-detect and modeset follow as before. Off by default: it clears the error,
++ * but whether it removes blocks that stay on the screen is known for one cable
++ * only (firmware 03.09.48), and then the check would see nothing left to do.
 + */
 +#define BC250_DM_CH7218_BRANCH_DEV_ID	0x2B02F0
 +#define BC250_DP_DSC_STATUS		0x20f	/* DP 1.4 DSC_STATUS, write 1 to clear */
@@ -132,6 +154,10 @@ index 5465924e..b4a6ace4 100644
 +#define BC250_DSC_RELINK_WINDOW_MS	30000U
 +#define BC250_DSC_POLL_WINDOW_MS	300000U
 +#define BC250_DSC_POLL_MIN_MS		1000U
++/* Chrontel's register window: write "Ch" to the first, then 0xa0000 + register. */
++#define BC250_CH7218_UNLOCK		0xaffff
++#define BC250_CH7218_DSC_RESET		0xa22d1
++#define BC250_CH7218_DSC_RESET_BITS	0x06	/* 1 = running */
 +
 +static uint cs_dsc_check_ms = 2000;
 +module_param(cs_dsc_check_ms, uint, 0644);
@@ -148,6 +174,11 @@ index 5465924e..b4a6ace4 100644
 +MODULE_PARM_DESC(cs_dsc_poll_ms,
 +		 "BC-250: CH7218 only: repeat the DSC status check every this many ms while DSC is on, from the next DSC modeset (0 = only after a modeset, default)");
 +
++static bool cs_dsc_decoder_reset;
++module_param(cs_dsc_decoder_reset, bool, 0644);
++MODULE_PARM_DESC(cs_dsc_decoder_reset,
++		 "BC-250: CH7218 only: when a DSC error survives clearing, first reset the converter's DSC decoder; the re-detect and modeset only follow if the error comes back (default 0)");
++
 +static void cs_dsc_check_work_fn(struct work_struct *work);
 +static DECLARE_DELAYED_WORK(cs_dsc_check_work, cs_dsc_check_work_fn);
 +
@@ -157,6 +188,7 @@ index 5465924e..b4a6ace4 100644
 +static bool cs_dsc_check_cleared;	/* second read: the error was cleared */
 +static bool cs_dsc_check_polling;	/* a repeated check, not a modeset's first */
 +static unsigned long cs_dsc_relink_at;	/* jiffies of our last forced re-detect; 0 = none */
++static unsigned long cs_dsc_reset_at;	/* jiffies of our last decoder reset; 0 = none */
 +
 +static bool cs_dsc_stream_on_ch7218(const struct dc_stream_state *stream)
 +{
@@ -239,6 +271,44 @@ index 5465924e..b4a6ace4 100644
 +			   msecs_to_jiffies(max(ms, BC250_DSC_POLL_MIN_MS)));
 +}
 +
++/*
++ * Pulse the DSC decoder reset of a CH7218. False if nothing was written, or if
++ * the decoder could not be seen running again; the full modeset follows then.
++ */
++static bool cs_dsc_reset_decoder(struct drm_dp_aux *aux)
++{
++	u8 unlock[2] = { 'C', 'h' };
++	u8 val, now;
++	int i;
++
++	if (drm_dp_dpcd_write(aux, BC250_CH7218_UNLOCK, unlock,
++			      sizeof(unlock)) != sizeof(unlock) ||
++	    drm_dp_dpcd_readb(aux, BC250_CH7218_DSC_RESET, &val) != 1)
++		return false;
++
++	/* Not running, or not the register we know: leave it alone. */
++	if ((val & BC250_CH7218_DSC_RESET_BITS) != BC250_CH7218_DSC_RESET_BITS)
++		return false;
++
++	/*
++	 * A write that reports an error may have arrived all the same, so the
++	 * old value is written back whatever this one returns.
++	 */
++	drm_dp_dpcd_writeb(aux, BC250_CH7218_DSC_RESET,
++			   val & ~BC250_CH7218_DSC_RESET_BITS);
++
++	for (i = 0; i < 5; i++) {
++		if (drm_dp_dpcd_writeb(aux, BC250_CH7218_DSC_RESET, val) == 1 &&
++		    drm_dp_dpcd_readb(aux, BC250_CH7218_DSC_RESET, &now) == 1 &&
++		    now == val)
++			return true;
++		msleep(20);
++	}
++
++	pr_warn("bc250 dsc check: the decoder reset could not be confirmed as released\n");
++	return false;
++}
++
 +static void cs_dsc_check_work_fn(struct work_struct *work)
 +{
 +	struct drm_connector *connector = cs_dsc_check_connector;
@@ -295,6 +365,22 @@ index 5465924e..b4a6ace4 100644
 +				      msecs_to_jiffies(cs_dsc_recheck_ms));
 +		return;
 +	}
++
++	if (cs_dsc_decoder_reset &&
++	    !(cs_dsc_reset_at &&
++	      time_before(jiffies, cs_dsc_reset_at +
++				   msecs_to_jiffies(BC250_DSC_POLL_WINDOW_MS)))) {
++		cs_dsc_reset_at = jiffies ? jiffies : 1;
++		if (cs_dsc_reset_decoder(aux)) {
++			pr_info("bc250 dsc check: DSC error 0x%02x persists after clearing, reset the converter's DSC decoder, reading again in %u ms\n",
++				status, cs_dsc_recheck_ms);
++			drm_dp_dpcd_writeb(aux, BC250_DP_DSC_STATUS, status);
++			schedule_delayed_work(&cs_dsc_check_work,
++					      msecs_to_jiffies(cs_dsc_recheck_ms));
++			return;
++		}
++		pr_info("bc250 dsc check: the decoder reset did not work\n");
++	}
 +	cs_dsc_check_cleared = false;
 +
 +	window = cs_dsc_check_polling ? BC250_DSC_POLL_WINDOW_MS :
@@ -331,7 +417,7 @@ index 5465924e..b4a6ace4 100644
  #include <media/cec-notifier.h>
  #include <acpi/video.h>
  
-@@ -1543,6 +1789,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
+@@ -1543,6 +1863,8 @@ static void amdgpu_dm_fini(struct amdgpu_device *adev)
  	int i;
  
  	/* BC-250: the relink work holds a bare connector pointer. */
@@ -340,7 +426,7 @@ index 5465924e..b4a6ace4 100644
  	cancel_delayed_work_sync(&cs_relink_work);
  	cs_relink_connector = NULL;
  	cs_relink_running = false;
-@@ -5547,6 +5795,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -5547,6 +5869,8 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  	 * have lost the converter's HDMI side.
  	 */
  	cs_relink_arm_if_needed(dev, &params);
@@ -349,7 +435,7 @@ index 5465924e..b4a6ace4 100644
  
  	dm_enable_per_frame_crtc_master_sync(dc_state);
  	mutex_lock(&dm->dc_lock);
-@@ -6295,6 +6545,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
+@@ -6295,6 +6619,7 @@ static void amdgpu_dm_atomic_commit_tail(struct drm_atomic_commit *state)
  
  	/* BC-250: run the forced re-detect once the modeset locks are gone. */
  	cs_relink_schedule_if_armed();
