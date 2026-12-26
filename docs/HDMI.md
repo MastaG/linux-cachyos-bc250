@@ -280,6 +280,11 @@ Vision picture itself (Kodi with CroqueMr's Dolby Vision work) use a DP-to-HDMI 
 It does nothing for other programs, and it does not add Dolby Vision to games or to
 streaming services.
 
+On a CH7218 adapter the firmware matters too. humdrum725's
+[releases 07.00.01 to 07.00.03](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware)
+(`humdrum-3` in `bc250-ch7218-fw` included) block the packet that switches the TV to
+Dolby Vision; 07.00.04 lets it through. UGREEN's own 07.00.54 has not been tested.
+
 The adapter has to pass the picture on unchanged. If the TV shows its Dolby Vision badge
 but the colours are wrong (green and purple) or there is noise, the adapter alters the
 picture: remove the option again.
