@@ -63,6 +63,11 @@ set -Eeuo pipefail
 readonly OSD_NAME="${BC250_CEC_DISPLAY_NAME:-SteamOS}"
 readonly POLL_INTERVAL_S="${BC250_CEC_POLL_INTERVAL_S:-5}"
 readonly TRIGGER_COOLDOWN_S="${BC250_CEC_TRIGGER_COOLDOWN_S:-30}"
+# CEC goes silent for a few seconds when the HDMI signal restarts (mode
+# change, link retrain, hotplug). A display that answered "on" before and
+# answers "on" again after fewer than this many unanswered polls is taken as
+# never off: no relink, it would black out a picture that just came back.
+readonly MIN_UNKNOWN_POLLS="${BC250_CEC_MIN_UNKNOWN_POLLS:-4}"
 readonly TV_LOGICAL_ADDRESS=0
 readonly AUDIO_SYSTEM_LOGICAL_ADDRESS=5
 # Independently toggle the replug and the wake keypress per trigger
@@ -362,7 +367,7 @@ run_custom_command() {
 # glitch the picture or spuriously fire a power-off command.
 poll_power_loop() {
     local cec_dev="$1" trigger_path="$2" connector="$3" own_addr="$4"
-    local state prev_state="" baseline_set=0
+    local state prev_state="" baseline_set=0 last_known="" unknown_polls=0
 
     while :; do
         state="$(query_power_state "$cec_dev")"
@@ -370,7 +375,9 @@ poll_power_loop() {
         case $state in on | off | unknown) ;; *) state=${prev_state:-unknown} ;; esac
 
         if (( baseline_set )); then
-            if [[ "$prev_state" != on && "$state" == on ]]; then
+            if [[ "$prev_state" == unknown && "$state" == on && "$last_known" == on ]] && (( unknown_polls < MIN_UNKNOWN_POLLS )); then
+                log "display answers again after $unknown_polls unanswered poll(s); it was not off, no relink"
+            elif [[ "$prev_state" != on && "$state" == on ]]; then
                 # The custom power-on command runs from inside
                 # fire_trigger() itself, not here -- see its own comment
                 # for why.
@@ -388,6 +395,7 @@ poll_power_loop() {
 
         baseline_set=1
         prev_state="$state"
+        if [[ "$state" == unknown ]]; then unknown_polls=$(( unknown_polls + 1 )); else unknown_polls=0; last_known="$state"; fi
         sleep "$POLL_INTERVAL_S"
     done
 }
