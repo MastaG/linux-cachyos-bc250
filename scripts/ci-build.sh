@@ -314,6 +314,7 @@ runuser -u builder -- env \
                 bc250-paccache-cleanup)      /workspace/scripts/build-bc250-paccache-cleanup-package.sh ;;
                 bc250-fixes)      /workspace/scripts/build-bc250-fixes-package.sh ;;
                 bc250-ch7218-fw)             /workspace/scripts/build-bc250-ch7218-fw-package.sh ;;
+                bc250-atmos)             /workspace/scripts/build-bc250-atmos-package.sh ;;
                 bc250-vcn-fw)             /workspace/scripts/build-bc250-vcn-fw-package.sh ;;
                 bc250-pytorch)            /workspace/scripts/build-bc250-pytorch-package.sh ;;
                 q36-git)                  /workspace/scripts/build-q36-git-package.sh ;;

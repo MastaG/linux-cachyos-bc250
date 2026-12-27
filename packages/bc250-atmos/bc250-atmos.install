@@ -1,0 +1,9 @@
+post_install() {
+    echo "==> bc250-atmos installed. It does nothing until you turn it on."
+    echo "==>   DTS Neural:X receiver:  bc250-atmos on neuralx"
+    echo "==>   Dolby Atmos receiver:   bc250-atmos setup   (you need two files from your own"
+    echo "==>                           copy of Dolby Access), then: bc250-atmos on"
+    echo "==>   Back to normal:         bc250-atmos off"
+    echo "==> Run these as your normal user, not as root."
+}
+post_upgrade() { echo "==> bc250-atmos updated. If it is on: systemctl --user restart bc250-atmos"; }

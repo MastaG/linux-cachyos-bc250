@@ -42,6 +42,7 @@ case "$COMPONENT" in
     bc250-paccache-cleanup) ;;
     bc250-fixes) ;;
     bc250-ch7218-fw) ;;
+    bc250-atmos) ;;
     bc250-vcn-fw) ;;
     bc250-pytorch) ;;
     q36-git) ;;
@@ -197,6 +198,20 @@ case "$COMPONENT" in
                 "$pkg_dir/bc250-ch7218-flash" "$pkg_dir/ch7218_fwu" "$pkg_dir/README.md" \
                 "$pkg_dir"/firmware/*
             hash_files "$ROOT_DIR/scripts/build-bc250-ch7218-fw-package.sh" \
+                "$ROOT_DIR/scripts/repo-package-helpers.sh"
+        } | sha256sum | awk '{print $1}'
+        ;;
+
+    bc250-atmos)
+        # Everything is ours and sits in the package directory.
+        pkg_dir="$ROOT_DIR/packages/bc250-atmos"
+        [[ -d "$pkg_dir" ]] || {
+            printf 'ERROR: missing package directory: %s\n' "$pkg_dir" >&2
+            exit 1
+        }
+        {
+            hash_files "$pkg_dir"/*
+            hash_files "$ROOT_DIR/scripts/build-bc250-atmos-package.sh" \
                 "$ROOT_DIR/scripts/repo-package-helpers.sh"
         } | sha256sum | awk '{print $1}'
         ;;
