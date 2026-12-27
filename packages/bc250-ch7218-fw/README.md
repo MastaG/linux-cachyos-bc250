@@ -21,7 +21,7 @@ stock-firmware adapter went black after about six minutes; with `tmds` flashed i
 survived a seven minute idle and a receiver input switch, and the author has not
 had a no-signal since.
 
-## The six images
+## The seven images
 
 | name | file | what it is |
 | --- | --- | --- |
@@ -30,7 +30,8 @@ had a no-signal since.
 | `tmds-frl` | `...07.00.54.nowatchdog-tmds+frl.IMG` | `tmds` plus the same change to the FRL monitor (a second byte). Untested. |
 | `ugreen-69` | `CH7218A-IMG.G000.07.00.69.IMG` | UGREEN's latest firmware (07.00.69), byte for byte, sent to the author after he reported the problem to them. **Latest firmware, without VRR support.** See below. |
 | `tmds-69` | `...07.00.69.nowatchdog-tmds.IMG` | Latest firmware (07.00.69) with the watchdog timer fix, for people who get a black screen after the input has not been active for a while (TV or AV receiver off, or another input active). We saw this with this version on both the TV and our Denon receiver. No VRR support. |
-| `humdrum-3` | `...07.00.03.humdrum725.IMG` | [humdrum725's release 3](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware/releases/tag/v07.00.03): 07.00.54 with 19 patches for DSC, VRR, FRL and AV receivers. Reports itself as 07.00.03. **We have not flashed it yet**; its author has tested it on hardware. See below. |
+| `humdrum-3` | `...07.00.03.humdrum725.IMG` | [humdrum725's release 3](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware/releases/tag/v07.00.03): 07.00.54 with 19 patches for DSC, VRR, FRL and AV receivers. Reports itself as 07.00.03. Blocks Dolby Vision. **We have not flashed it yet**; its author has tested it on hardware. See below. |
+| `humdrum-4` | `...07.00.04.humdrum725.IMG` | [humdrum725's release 4](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware/releases/tag/v07.00.04): release 3, but Dolby Vision gets through, and with fixes for getting stuck at 1080p behind a receiver and for short black flashes at 4K120. Reports itself as 07.00.04. **We have not flashed it yet**; its author has tested it on hardware. See below. |
 
 Exactly what differs from `original` (file offsets; the image is
 `[length u16 LE][code][16-bit sum of the code, LE]`):
@@ -123,44 +124,56 @@ because a watchdog that never gives up could, in principle, keep retraining a li
 to a sink that has gone to sleep. Treat it as an experiment, and go back to
 `tmds` or `original` if the picture misbehaves.
 
-### About `humdrum-3`
+### About `humdrum-3` and `humdrum-4`
 
 [humdrum725](https://github.com/humdrum725/bc250-ugreen-ch7218-firmware) publishes a set of patches for
-07.00.54 (licence MIT-0) and agreed to a built image being shipped here. This is his release 3, unchanged.
-It contains the watchdog fix of `tmds`, and among other things:
+07.00.54 (licence MIT-0) and agreed to built images being shipped here. These are releases 3 and 4, unchanged.
+Both contain the watchdog fix of `tmds`, and among other things:
 
 - the DSC capability and PPS fixes, for DSC modes such as 4K120 (see the known problem below);
 - VRR and FreeSync fixes, including VRR on displays with a maximum of 60 Hz;
 - FRL training that starts again by itself after an AV receiver has switched back to this input, and a
   fix for a clock that stays stopped after a mode change behind a receiver;
-- link counters and logs that his tools can read.
+- link counters and logs that the tools in the author's repository can read.
 
-His repository describes every patch, and has the tools to read the logs.
+`humdrum-4` changes this from release 3:
 
-**Status:** built and simulated here, not flashed by us yet. The author reports it working on his adapters,
-also behind a Denon receiver.
+- Dolby Vision and HDR10+ packets reach the TV. Releases 1 to 3 block Dolby Vision, and probably HDR10+ too. Dolby
+  Vision also needs `amdgpu.dv_pcon=1` and a player that sends it, see
+  [docs/HDMI.md](https://github.com/MastaG/linux-cachyos-bc250/blob/main/docs/HDMI.md);
+- the picture no longer stays at 1080p after the TV behind a receiver was off;
+- a quick change from 4K120 with DSC to 4K60 without it no longer leaves DSC pass-through on (a black screen);
+- fewer short black flashes at 4K120, because the DSC decoder is only reset when there is an error;
+- a lost link is noticed within a second, and VRR starts at the lowest rate the display reports.
+
+If release 4 gives you trouble, `humdrum-3` is still here. The author's repository describes every patch, and has the
+tools to read the logs.
+
+**Status:** both built and simulated here, not flashed by us yet. The author reports them working on real adapters,
+also behind a Denon receiver. Release 4 is new (27 December 2026) and has had few testers.
 
 **Known problem: noise blocks with DSC (4K120).** One user (LG CX, 4K120 HDR with VRR) got rectangular noise
-blocks on the first boot with this release, and they stayed until the link was re-detected
+blocks on the first boot with release 3, and they stayed until the link was re-detected
 ([#40](https://github.com/MastaG/linux-cachyos-bc250/issues/40)). The stock 07.00.54 firmware can have the same
-error, and the author confirms that release 3 does not fix it. If you see this, use the kernel option
+error, and the author confirms that neither release fixes it. If you see this, use the kernel option
 `amdgpu.cs_dsc_poll_ms=10000` (off by default): it checks for the error every 10 seconds and sets the display mode
 again when it stays, which makes the screen black for about two seconds. Setting the mode again removed the blocks for
 a user with a Hisense TV. Only use it if you see blocks that stay or keep flashing: the error can also be set while the picture is
 fine, and the repair then makes the screen black for nothing. Kernels from 7.4.0-6 on also have
 `amdgpu.cs_dsc_decoder_reset=1` (off by default), which first tries a shorter reset. Kernels built before 26 December 2026 also need `amdgpu.cs_relink_force_modeset=1`.
 
-The image is reproducible. With `sdcc`, `python` and `binutils` installed:
+The images are reproducible. With `sdcc`, `python` and `binutils` installed:
 
 ```
 git clone https://github.com/humdrum725/bc250-ugreen-ch7218-firmware && cd bc250-ugreen-ch7218-firmware
-git checkout v07.00.03
-python3 build/build.py --stock /usr/share/bc250-ch7218-fw/firmware/CH7218A-IMG.G000.07.00.54.IMG --release 3 r3
-sha256sum out/r3.IMG    # 16ca51f5a0c7c5ef71769a573f7da65c752fa811a1bd6762e5d2078926fde039
-sh sim/run-all.sh out/r3.bin
+git checkout v07.00.04     # or v07.00.03, with --release 3 and r3 below
+python3 build/build.py --stock /usr/share/bc250-ch7218-fw/firmware/CH7218A-IMG.G000.07.00.54.IMG --release 4 r4
+sha256sum out/r4.IMG    # 432014a4bf608aa1f7aef2238878e12509c8f8f1bfdd586db84625f00f8187cb
+                        # r3: 16ca51f5a0c7c5ef71769a573f7da65c752fa811a1bd6762e5d2078926fde039
+sh sim/run-all.sh out/r4.bin
 ```
 
-The number 07.00.03 is the release number of the patch set, not an older UGREEN firmware. To go back, flash
+The numbers 07.00.03 and 07.00.04 are release numbers of the patch set, not older UGREEN firmware. To go back, flash
 `original` or `tmds`.
 
 ## Where the files come from
@@ -178,9 +191,9 @@ The number 07.00.03 is the release number of the patch set, not an older UGREEN 
 ## Using it
 
 ```
-bc250-ch7218-flash list                         # the six images and their checksums
+bc250-ch7218-flash list                         # the seven images and their checksums
 sudo bc250-ch7218-flash status                  # find the adapter, read its firmware version
-sudo bc250-ch7218-flash flash tmds              # flash one of: original | tmds | tmds-frl | ugreen-69 | tmds-69 | humdrum-3
+sudo bc250-ch7218-flash flash tmds              # flash one of: original | tmds | tmds-frl | ugreen-69 | tmds-69 | humdrum-3 | humdrum-4
 sudo bc250-ch7218-flash flash tmds --dry-run    # do every check, write nothing
 ```
 
@@ -219,7 +232,7 @@ outside that namespace changes.
 Flash `original` at any time to return to UGREEN's firmware. The updater reads the
 flash back and compares it, so `Update Success` means the data matched. `original`,
 `tmds` and `tmds-frl` report the same version number, so `status` cannot tell those
-three apart; it shows the last image this tool flashed. `ugreen-69` reports 07.00.69 and `humdrum-3` reports 07.00.03.
+three apart; it shows the last image this tool flashed. `ugreen-69` reports 07.00.69 and `humdrum-3` / `humdrum-4` report 07.00.03 / 07.00.04.
 
 If a write is interrupted or reports an error, do not power the adapter off.
 Run the same command again. Interrupting a flash can in principle leave the

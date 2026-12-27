@@ -17,11 +17,14 @@ TMDS_FRL = "CH7218A-IMG.G000.07.00.54.nowatchdog-tmds+frl.IMG"
 UGREEN_69 = "CH7218A-IMG.G000.07.00.69.IMG"
 TMDS_69 = "CH7218A-IMG.G000.07.00.69.nowatchdog-tmds.IMG"
 HUMDRUM_3 = "CH7218A-IMG.G000.07.00.03.humdrum725.IMG"
+HUMDRUM_4 = "CH7218A-IMG.G000.07.00.04.humdrum725.IMG"
 
 ORIGINAL_SHA = "a0d2643fed0c17b6b2cbdb27b5b77533745aa578e545217e9d13ad868a0dcb80"
 UGREEN_69_SHA = "d9164ad45fc3219501828c422c7d1d62d8442459ea8066f805d2cb526483ed6d"
 # What humdrum725 publishes for "build.py --release 3" at tag v07.00.03.
 HUMDRUM_3_SHA = "16ca51f5a0c7c5ef71769a573f7da65c752fa811a1bd6762e5d2078926fde039"
+# The same for "build.py --release 4" at tag v07.00.04.
+HUMDRUM_4_SHA = "432014a4bf608aa1f7aef2238878e12509c8f8f1bfdd586db84625f00f8187cb"
 FWU_SHA = "79a87d9d0f4def58a3792661c1055de26d8f9cf29f0537ab316d31826bc42788"
 
 TMDS_69_OFFSET = 0x1872
@@ -68,8 +71,13 @@ class FirmwareImageTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), HUMDRUM_3_SHA)
         self.assertIn(HUMDRUM_3_SHA, (PKG / "README.md").read_text())
 
+    def test_humdrum_4_is_the_published_release(self):
+        data = (FW / HUMDRUM_4).read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), HUMDRUM_4_SHA)
+        self.assertIn(HUMDRUM_4_SHA, (PKG / "README.md").read_text())
+
     def test_every_image_obeys_the_length_and_checksum_rule(self):
-        for name in (ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3):
+        for name in (ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3, HUMDRUM_4):
             d = (FW / name).read_bytes()
             self.assertEqual(len(d), 65536, name)
             n = int.from_bytes(d[:2], "little")
@@ -80,7 +88,7 @@ class FirmwareImageTests(unittest.TestCase):
         for line in (FW / "SHA256SUMS").read_text().splitlines():
             digest, name = line.split(None, 1)
             listed[name.lstrip("*")] = digest
-        self.assertEqual(set(listed), {ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3})
+        self.assertEqual(set(listed), {ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3, HUMDRUM_4})
         for name, digest in listed.items():
             self.assertEqual(hashlib.sha256((FW / name).read_bytes()).hexdigest(), digest, name)
 
@@ -93,7 +101,7 @@ class PackagingTests(unittest.TestCase):
     def test_pkgbuild_ships_every_file_the_wrapper_needs(self):
         pkgbuild = (PKG / "PKGBUILD").read_text()
         for name in ("bc250-ch7218-flash", "ch7218_fwu", "README.md", "SHA256SUMS",
-                     ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3):
+                     ORIGINAL, TMDS, TMDS_FRL, UGREEN_69, TMDS_69, HUMDRUM_3, HUMDRUM_4):
             self.assertIn(name, pkgbuild)
         self.assertIn("!strip", pkgbuild, "the vendor binary must not be modified")
 
@@ -255,6 +263,22 @@ esac
         back = self.run_flash("flash", "original", "--yes")
         self.assertEqual(back.returncode, 0, back.stderr + back.stdout)
         self.assertIn(str(self.img / ORIGINAL), self.log.read_text())
+
+    def test_humdrum_4_flashes_and_humdrum_3_can_go_back_over_it(self):
+        self.adapter(0)
+        r = self.run_flash("flash", "humdrum-4", "--yes")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn(str(self.img / HUMDRUM_4), self.log.read_text())
+        self.assertIn("reports 07.00.04", r.stdout)
+        self.assertNotIn("downgrade", r.stdout)
+        self.version = "07:00:04"
+        self.write_fwu(success=True)
+        self.log.write_text("")
+        back = self.run_flash("flash", "humdrum-3", "--yes")
+        self.assertEqual(back.returncode, 0, back.stderr + back.stdout)
+        self.assertIn("reports 07.00.03", back.stdout)
+        self.assertNotIn("downgrade", back.stdout)
+        self.assertIn(str(self.img / HUMDRUM_3), self.log.read_text())
 
     def test_a_modified_image_is_refused(self):
         self.adapter(0)

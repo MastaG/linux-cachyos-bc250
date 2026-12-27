@@ -13,8 +13,8 @@ STATE_DIR="${BC250_CH7218_STATE_DIR:-/var/lib/bc250-ch7218-fw}"
 FWU="$LIBDIR/ch7218_fwu"
 
 # The images are UGREEN's 07.00.54, two one/two-byte variants of it, and
-# UGREEN's later 07.00.69, and humdrum725's patched build of 07.00.54 (which
-# reports itself as 07.00.03), so the adapter must be on the same code line:
+# UGREEN's later 07.00.69, and humdrum725's patched builds of 07.00.54 (which
+# report themselves as 07.00.03 and 07.00.04), so the adapter must be on the same code line:
 # 07.00.xx. Any build on that line up to the newest image we ship is accepted
 # (going from 69 back to 54 is how you return to the tested firmware). A newer
 # build we have not seen, a different line (07.08.xx, USB-C builds) or another
@@ -42,6 +42,7 @@ image_file() {
         ugreen-69) echo "CH7218A-IMG.G000.07.00.69.IMG" ;;
         tmds-69)  echo "CH7218A-IMG.G000.07.00.69.nowatchdog-tmds.IMG" ;;
         humdrum-3) echo "CH7218A-IMG.G000.07.00.03.humdrum725.IMG" ;;
+        humdrum-4) echo "CH7218A-IMG.G000.07.00.04.humdrum725.IMG" ;;
         *) return 1 ;;
     esac
 }
@@ -51,6 +52,7 @@ image_version() {
     case "$1" in
         ugreen-69|tmds-69) echo 69 ;;
         humdrum-3) echo 3 ;;
+        humdrum-4) echo 4 ;;
         *) echo 54 ;;
     esac
 }
@@ -62,18 +64,19 @@ image_blurb() {
         tmds-frl) echo "tmds plus the FRL link monitor kept alive (2 bytes). NOT TESTED on hardware yet." ;;
         ugreen-69) echo "UGREEN's latest 07.00.69, unchanged. Latest firmware, without VRR support." ;;
         tmds-69)  echo "07.00.69 with the watchdog timer fix, for black screens after the input was inactive a while (TV/AVR off, other input active). No VRR support." ;;
-        humdrum-3) echo "humdrum725's release 3 (07.00.03): 07.00.54 with 19 patches for DSC, VRR, FRL and AV receivers. Not flashed by us yet; tested by its author." ;;
+        humdrum-3) echo "humdrum725's release 3 (07.00.03): 07.00.54 with 19 patches for DSC, VRR, FRL and AV receivers. Blocks Dolby Vision. Not flashed by us yet; tested by its author." ;;
+        humdrum-4) echo "humdrum725's release 4 (07.00.04): release 3 with Dolby Vision let through, no more 1080p after a receiver was off, and fewer short black flashes. Not flashed by us yet; tested by its author." ;;
     esac
 }
 
 usage() {
     cat <<'USAGE'
 Usage:
-  bc250-ch7218-flash list                 the six firmware images
+  bc250-ch7218-flash list                 the seven firmware images
   sudo bc250-ch7218-flash status          find CH7218 adapters, read their firmware version
   sudo bc250-ch7218-flash flash IMAGE [--aux N] [--yes] [--dry-run]
 
-IMAGE is one of: original | tmds | tmds-frl | ugreen-69 | tmds-69 | humdrum-3   (see "list")
+IMAGE is one of: original | tmds | tmds-frl | ugreen-69 | tmds-69 | humdrum-3 | humdrum-4   (see "list")
 
 Flashing makes the adapter's HDMI output go dark for a moment and the new code
 only runs after the adapter is power-cycled. Run it from SSH, not from the
@@ -133,7 +136,7 @@ expected_sha() {
 
 cmd_list() {
     local a f
-    for a in original tmds tmds-frl ugreen-69 tmds-69 humdrum-3; do
+    for a in original tmds tmds-frl ugreen-69 tmds-69 humdrum-3 humdrum-4; do
         f="$(image_file "$a")"
         printf '%-9s %s\n          %s\n          sha256 %s\n' "$a" "$f" "$(image_blurb "$a")" "$(expected_sha "$f")"
     done
@@ -181,7 +184,7 @@ cmd_flash() {
         esac
         shift
     done
-    file="$(image_file "$alias")" || die "IMAGE must be original, tmds, tmds-frl, ugreen-69, tmds-69 or humdrum-3 (see: bc250-ch7218-flash list)"
+    file="$(image_file "$alias")" || die "IMAGE must be original, tmds, tmds-frl, ugreen-69, tmds-69, humdrum-3 or humdrum-4 (see: bc250-ch7218-flash list)"
     path="$IMGDIR/$file"
     [[ "$EUID" -eq 0 ]] || die "flashing needs root: sudo bc250-ch7218-flash flash $alias"
     [[ -x "$FWU" ]] || die "the vendor updater is missing: $FWU"
@@ -214,9 +217,9 @@ cmd_flash() {
     local upgrade_note="" target have_build
     target="$(image_version "$alias")"
     have_build=$((10#${version##*:}))
-    if [[ "$alias" == humdrum-3 ]]; then
+    if [[ "$alias" == humdrum-* ]]; then
         # Its number is the release number of the patch set, not an older firmware.
-        ((have_build == target)) || upgrade_note="After this the adapter reports ${VERSION_LINE//:/.}.03: the release number of the patch set, whose code is based on 07.00.54."
+        ((have_build == target)) || upgrade_note="After this the adapter reports ${VERSION_LINE//:/.}.0$target: the release number of the patch set, whose code is based on 07.00.54."
     elif ((have_build < target)); then
         upgrade_note="This adapter is on an older build (${version//:/.}): flashing also brings it up to ${VERSION_LINE//:/.}.$target, as UGREEN's own update does."
     elif ((have_build > target)); then
