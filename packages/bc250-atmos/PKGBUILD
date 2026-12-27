@@ -4,7 +4,7 @@
 # every user brings their own (ENCODER-FILES.md). The Neural:X mode needs none.
 pkgname=bc250-atmos
 pkgver=1
-pkgrel=1
+pkgrel=2
 pkgdesc="Height sound for all programs on the BC-250: a 7.1.4 output that plays as Dolby Atmos (with your own encoder files) or through a receiver's DTS Neural:X"
 arch=('x86_64')
 url="https://github.com/MastaG/linux-cachyos-bc250"
