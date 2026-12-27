@@ -155,10 +155,22 @@ also behind a Denon receiver. Release 4 is new (27 December 2026) and has had fe
 **Known problem: noise blocks with DSC (4K120).** One user (LG CX, 4K120 HDR with VRR) got rectangular noise
 blocks on the first boot with release 3, and they stayed until the link was re-detected
 ([#40](https://github.com/MastaG/linux-cachyos-bc250/issues/40)). The stock 07.00.54 firmware can have the same
-error, and the author confirms that neither release fixes it. If you see this, use the kernel option
+error, and the author confirms that neither release fixes it. **On that TV the error came far more often with
+releases 3 and 4 than with `tmds`** (warm reboots, 4K120 HDR with VRR, counted by the same user, December 2026):
+
+| firmware | boots with the DSC error |
+| --- | --- |
+| `tmds` | 0 of 20 |
+| `humdrum-3` | 5 of 8 |
+| `humdrum-4` | 3 of 4; on the fourth the TV showed "No signal" |
+
+That is one TV, on different days and kernels, and it is still being checked that DSC was on with `tmds` (without it this
+error cannot happen). Until the cause is found: **for 4K120, start with `tmds`**, and use a
+`humdrum` image when you need something only it has (Dolby Vision, the receiver fixes). If you see blocks with one, go
+back to `tmds` first. If they stay, use the kernel option
 `amdgpu.cs_dsc_poll_ms=10000` (off by default): it checks for the error every 10 seconds and sets the display mode
 again when it stays, which makes the screen black for about two seconds. Setting the mode again removed the blocks for
-a user with a Hisense TV. Only use it if you see blocks that stay or keep flashing: the error can also be set while the picture is
+a user with a Hisense TV, but it does not always hold: on the LG CX 3 of 5 repairs lasted. Only use it if you see blocks that stay or keep flashing: the error can also be set while the picture is
 fine, and the repair then makes the screen black for nothing. Kernels from 7.4.0-6 on also have
 `amdgpu.cs_dsc_decoder_reset=1` (off by default), which first tries a shorter reset. Kernels built before 26 December 2026 also need `amdgpu.cs_relink_force_modeset=1`.
 
