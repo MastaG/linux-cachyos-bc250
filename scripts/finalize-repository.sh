@@ -21,6 +21,7 @@ source "${ROOT_DIR}/scripts/retired-packages.sh"
 : "${BC250_PACCACHE_CLEANUP_FINGERPRINT:?BC250_PACCACHE_CLEANUP_FINGERPRINT is required}"
 : "${BC250_FIXES_FINGERPRINT:?BC250_FIXES_FINGERPRINT is required}"
 : "${BC250_CH7218_FW_FINGERPRINT:?BC250_CH7218_FW_FINGERPRINT is required}"
+: "${BC250_ATMOS_FINGERPRINT:?BC250_ATMOS_FINGERPRINT is required}"
 : "${BC250_VCN_FW_FINGERPRINT:?BC250_VCN_FW_FINGERPRINT is required}"
 : "${LINUX_CACHYOS_BC250_META_FINGERPRINT:?LINUX_CACHYOS_BC250_META_FINGERPRINT is required}"
 : "${PROTONGE_LATEST_BC250_FINGERPRINT:?PROTONGE_LATEST_BC250_FINGERPRINT is required}"
@@ -37,6 +38,7 @@ BUILD_BC250_CEC="${BUILD_BC250_CEC:-false}"
 BUILD_BC250_PACCACHE_CLEANUP="${BUILD_BC250_PACCACHE_CLEANUP:-false}"
 BUILD_BC250_FIXES="${BUILD_BC250_FIXES:-false}"
 BUILD_BC250_CH7218_FW="${BUILD_BC250_CH7218_FW:-false}"
+BUILD_BC250_ATMOS="${BUILD_BC250_ATMOS:-false}"
 BUILD_BC250_VCN_FW="${BUILD_BC250_VCN_FW:-false}"
 BUILD_LINUX_CACHYOS_BC250_META="${BUILD_LINUX_CACHYOS_BC250_META:-false}"
 BUILD_PROTONGE_LATEST_BC250="${BUILD_PROTONGE_LATEST_BC250:-false}"
@@ -54,6 +56,7 @@ required_metadata=(
     bc250-paccache-cleanup-info.env
     bc250-fixes-info.env
     bc250-ch7218-fw-info.env
+    bc250-atmos-info.env
     bc250-vcn-fw-info.env
     linux-cachyos-bc250-meta-info.env
     protonge-latest-bc250-info.env
@@ -141,16 +144,19 @@ bc250_cec_info="$OUT_DIR/bc250-cec-info.env"
 bc250_paccache_cleanup_info="$OUT_DIR/bc250-paccache-cleanup-info.env"
 bc250_fixes_info="$OUT_DIR/bc250-fixes-info.env"
 bc250_ch7218_fw_info="$OUT_DIR/bc250-ch7218-fw-info.env"
+bc250_atmos_info="$OUT_DIR/bc250-atmos-info.env"
 bc250_vcn_fw_info="$OUT_DIR/bc250-vcn-fw-info.env"
 bc250_cec_pkgver="$(value "$bc250_cec_info" BC250_CEC_PKGVER)"
 bc250_paccache_cleanup_pkgver="$(value "$bc250_paccache_cleanup_info" BC250_PACCACHE_CLEANUP_PKGVER)"
 bc250_fixes_pkgver="$(value "$bc250_fixes_info" BC250_FIXES_PKGVER)"
 bc250_ch7218_fw_pkgver="$(value "$bc250_ch7218_fw_info" BC250_CH7218_FW_PKGVER)"
+bc250_atmos_pkgver="$(value "$bc250_atmos_info" BC250_ATMOS_PKGVER)"
 bc250_vcn_fw_pkgver="$(value "$bc250_vcn_fw_info" BC250_VCN_FW_PKGVER)"
 bc250_cec_pkgrel="$(value "$bc250_cec_info" BC250_CEC_PKGREL)"
 bc250_paccache_cleanup_pkgrel="$(value "$bc250_paccache_cleanup_info" BC250_PACCACHE_CLEANUP_PKGREL)"
 bc250_fixes_pkgrel="$(value "$bc250_fixes_info" BC250_FIXES_PKGREL)"
 bc250_ch7218_fw_pkgrel="$(value "$bc250_ch7218_fw_info" BC250_CH7218_FW_PKGREL)"
+bc250_atmos_pkgrel="$(value "$bc250_atmos_info" BC250_ATMOS_PKGREL)"
 bc250_vcn_fw_pkgrel="$(value "$bc250_vcn_fw_info" BC250_VCN_FW_PKGREL)"
 
 linux_cachyos_bc250_meta_info="$OUT_DIR/linux-cachyos-bc250-meta-info.env"
@@ -227,6 +233,7 @@ for field in \
     bc250_paccache_cleanup_pkgver bc250_paccache_cleanup_pkgrel \
     bc250_fixes_pkgver bc250_fixes_pkgrel \
     bc250_ch7218_fw_pkgver bc250_ch7218_fw_pkgrel \
+    bc250_atmos_pkgver bc250_atmos_pkgrel \
     bc250_vcn_fw_pkgver bc250_vcn_fw_pkgrel \
     linux_cachyos_bc250_meta_pkgver linux_cachyos_bc250_meta_pkgrel \
     protonge_pkgver protonge_pkgrel protonge_ge_tag protonge_optiscaler \
@@ -279,6 +286,7 @@ bc250_cec_count="$(pkgbase_count bc250-cec)"
 bc250_paccache_cleanup_count="$(pkgbase_count bc250-paccache-cleanup)"
 bc250_fixes_count="$(pkgbase_count bc250-fixes)"
 bc250_ch7218_fw_count="$(pkgbase_count bc250-ch7218-fw)"
+bc250_atmos_count="$(pkgbase_count bc250-atmos)"
 bc250_vcn_fw_count="$(pkgbase_count bc250-vcn-fw)"
 linux_cachyos_bc250_meta_count="$(pkgbase_count linux-cachyos-bc250-meta)"
 protonge_count="$(pkgbase_count protonge-latest-bc250)"
@@ -301,6 +309,7 @@ lib32_gamescope_count="$(pkgbase_count lib32-gamescope)"
 (( bc250_paccache_cleanup_count == 1 )) || { printf 'ERROR: expected exactly one bc250-paccache-cleanup package; found %d\n' "$bc250_paccache_cleanup_count" >&2; exit 1; }
 (( bc250_fixes_count == 1 )) || { printf 'ERROR: expected exactly one bc250-fixes package; found %d\n' "$bc250_fixes_count" >&2; exit 1; }
 (( bc250_ch7218_fw_count == 1 )) || { printf 'ERROR: expected exactly one bc250-ch7218-fw package; found %d\n' "$bc250_ch7218_fw_count" >&2; exit 1; }
+(( bc250_atmos_count == 1 )) || { printf 'ERROR: expected exactly one bc250-atmos package; found %d\n' "$bc250_atmos_count" >&2; exit 1; }
 (( bc250_vcn_fw_count == 1 )) || { printf 'ERROR: expected exactly one bc250-vcn-fw package; found %d\n' "$bc250_vcn_fw_count" >&2; exit 1; }
 (( linux_cachyos_bc250_meta_count == 1 )) || { printf 'ERROR: expected exactly one linux-cachyos-bc250-meta package; found %d\n' "$linux_cachyos_bc250_meta_count" >&2; exit 1; }
 (( protonge_count == 1 )) || { printf 'ERROR: expected exactly one protonge-latest-bc250 package; found %d\n' "$protonge_count" >&2; exit 1; }
@@ -355,6 +364,7 @@ BC250_CEC_FINGERPRINT="$(fingerprint_from "$bc250_cec_info" BC250_CEC_FINGERPRIN
 BC250_PACCACHE_CLEANUP_FINGERPRINT="$(fingerprint_from "$bc250_paccache_cleanup_info" BC250_PACCACHE_CLEANUP_FINGERPRINT "$BC250_PACCACHE_CLEANUP_FINGERPRINT")"
 BC250_FIXES_FINGERPRINT="$(fingerprint_from "$bc250_fixes_info" BC250_FIXES_FINGERPRINT "$BC250_FIXES_FINGERPRINT")"
 BC250_CH7218_FW_FINGERPRINT="$(fingerprint_from "$bc250_ch7218_fw_info" BC250_CH7218_FW_FINGERPRINT "$BC250_CH7218_FW_FINGERPRINT")"
+BC250_ATMOS_FINGERPRINT="$(fingerprint_from "$bc250_atmos_info" BC250_ATMOS_FINGERPRINT "$BC250_ATMOS_FINGERPRINT")"
 BC250_VCN_FW_FINGERPRINT="$(fingerprint_from "$bc250_vcn_fw_info" BC250_VCN_FW_FINGERPRINT "$BC250_VCN_FW_FINGERPRINT")"
 LINUX_CACHYOS_BC250_META_FINGERPRINT="$(fingerprint_from "$linux_cachyos_bc250_meta_info" LINUX_CACHYOS_BC250_META_FINGERPRINT "$LINUX_CACHYOS_BC250_META_FINGERPRINT")"
 PROTONGE_LATEST_BC250_FINGERPRINT="$(fingerprint_from "$protonge_info" PROTONGE_LATEST_BC250_FINGERPRINT "$PROTONGE_LATEST_BC250_FINGERPRINT")"
@@ -363,7 +373,7 @@ PROTON_CACHYOS_NATIVE_BC250_FINGERPRINT="$(fingerprint_from "$proton_native_info
 SOURCE_FINGERPRINT="$(printf '%s\n' \
     "$KERNEL_STABLE_FINGERPRINT" "$KERNEL_RC_FINGERPRINT" "$KERNEL_BORE_FINGERPRINT" \
     "$MESA_FINGERPRINT" "$LIB32_MESA_FINGERPRINT" "$MESA_GIT_FINGERPRINT" \
-    "$BC250_DUAL_AUDIO_FINGERPRINT" "$BC250_CEC_FINGERPRINT" "$BC250_PACCACHE_CLEANUP_FINGERPRINT" "$BC250_FIXES_FINGERPRINT" "$BC250_CH7218_FW_FINGERPRINT" "$BC250_VCN_FW_FINGERPRINT" "$LINUX_CACHYOS_BC250_META_FINGERPRINT" \
+    "$BC250_DUAL_AUDIO_FINGERPRINT" "$BC250_CEC_FINGERPRINT" "$BC250_PACCACHE_CLEANUP_FINGERPRINT" "$BC250_FIXES_FINGERPRINT" "$BC250_CH7218_FW_FINGERPRINT" "$BC250_ATMOS_FINGERPRINT" "$BC250_VCN_FW_FINGERPRINT" "$LINUX_CACHYOS_BC250_META_FINGERPRINT" \
     "$PROTONGE_LATEST_BC250_FINGERPRINT" "$PROTON_CACHYOS_NATIVE_BC250_FINGERPRINT" | \
     sha256sum | awk '{print $1}')"
 
@@ -380,6 +390,7 @@ BC250_CEC_FINGERPRINT=${BC250_CEC_FINGERPRINT}
 BC250_PACCACHE_CLEANUP_FINGERPRINT=${BC250_PACCACHE_CLEANUP_FINGERPRINT}
 BC250_FIXES_FINGERPRINT=${BC250_FIXES_FINGERPRINT}
 BC250_CH7218_FW_FINGERPRINT=${BC250_CH7218_FW_FINGERPRINT}
+BC250_ATMOS_FINGERPRINT=${BC250_ATMOS_FINGERPRINT}
 BC250_VCN_FW_FINGERPRINT=${BC250_VCN_FW_FINGERPRINT}
 LINUX_CACHYOS_BC250_META_FINGERPRINT=${LINUX_CACHYOS_BC250_META_FINGERPRINT}
 PROTONGE_LATEST_BC250_FINGERPRINT=${PROTONGE_LATEST_BC250_FINGERPRINT}
@@ -395,6 +406,7 @@ LAST_RUN_BC250_CEC_BUILD=${BUILD_BC250_CEC}
 LAST_RUN_BC250_PACCACHE_CLEANUP_BUILD=${BUILD_BC250_PACCACHE_CLEANUP}
 LAST_RUN_BC250_FIXES_BUILD=${BUILD_BC250_FIXES}
 LAST_RUN_BC250_CH7218_FW_BUILD=${BUILD_BC250_CH7218_FW}
+LAST_RUN_BC250_ATMOS_BUILD=${BUILD_BC250_ATMOS}
 LAST_RUN_BC250_VCN_FW_BUILD=${BUILD_BC250_VCN_FW}
 LAST_RUN_LINUX_CACHYOS_BC250_META_BUILD=${BUILD_LINUX_CACHYOS_BC250_META}
 LAST_RUN_PROTONGE_LATEST_BC250_BUILD=${BUILD_PROTONGE_LATEST_BC250}
@@ -427,11 +439,13 @@ BC250_CEC_PKGVER=${bc250_cec_pkgver}
 BC250_PACCACHE_CLEANUP_PKGVER=${bc250_paccache_cleanup_pkgver}
 BC250_FIXES_PKGVER=${bc250_fixes_pkgver}
 BC250_CH7218_FW_PKGVER=${bc250_ch7218_fw_pkgver}
+BC250_ATMOS_PKGVER=${bc250_atmos_pkgver}
 BC250_VCN_FW_PKGVER=${bc250_vcn_fw_pkgver}
 BC250_CEC_PKGREL=${bc250_cec_pkgrel}
 BC250_PACCACHE_CLEANUP_PKGREL=${bc250_paccache_cleanup_pkgrel}
 BC250_FIXES_PKGREL=${bc250_fixes_pkgrel}
 BC250_CH7218_FW_PKGREL=${bc250_ch7218_fw_pkgrel}
+BC250_ATMOS_PKGREL=${bc250_atmos_pkgrel}
 BC250_VCN_FW_PKGREL=${bc250_vcn_fw_pkgrel}
 LINUX_CACHYOS_BC250_META_PKGVER=${linux_cachyos_bc250_meta_pkgver}
 LINUX_CACHYOS_BC250_META_PKGREL=${linux_cachyos_bc250_meta_pkgrel}
@@ -701,6 +715,17 @@ systemctl --user restart pipewire pipewire-pulse wireplumber
 - Not part of \`linux-cachyos-bc250-meta\`:
   \`sudo pacman -S bc250-ch7218-fw\`.
 
+## BC-250 height sound: Dolby Atmos or Neural:X (opt-in)
+
+- Package version: \`${bc250_atmos_pkgver}-${bc250_atmos_pkgrel}\`
+- A 7.1.4 output for all programs. It plays as Dolby Atmos, which needs two
+  files from your own copy of Dolby Access (not included), or through a
+  receiver's DTS Neural:X, which needs nothing extra.
+- Does nothing until you run \`bc250-atmos on\`; \`bc250-atmos off\` goes back.
+  Read \`/usr/share/doc/bc250-atmos/README.md\` first.
+- Not part of \`linux-cachyos-bc250-meta\`:
+  \`sudo pacman -S bc250-atmos\`.
+
 ## BC-250 VCN firmware (parked)
 
 - Package version: \`${bc250_vcn_fw_pkgver}-${bc250_vcn_fw_pkgrel}\`
@@ -951,6 +976,7 @@ printf '    bc250-cec: %s-%s\n' "$bc250_cec_pkgver" "$bc250_cec_pkgrel"
 printf '    bc250-paccache-cleanup: %s-%s\n' "$bc250_paccache_cleanup_pkgver" "$bc250_paccache_cleanup_pkgrel"
 printf '    bc250-fixes: %s-%s\n' "$bc250_fixes_pkgver" "$bc250_fixes_pkgrel"
 printf '    bc250-ch7218-fw: %s-%s\n' "$bc250_ch7218_fw_pkgver" "$bc250_ch7218_fw_pkgrel"
+printf '    bc250-atmos: %s-%s\n' "$bc250_atmos_pkgver" "$bc250_atmos_pkgrel"
 printf '    bc250-vcn-fw: %s-%s\n' "$bc250_vcn_fw_pkgver" "$bc250_vcn_fw_pkgrel"
 [[ "$pytorch_present" != true ]] || printf '    bc250-pytorch: %s-%s\n' "$pytorch_pkgver" "$pytorch_pkgrel"
 [[ "$q36_present" != true ]] || printf '    q36-git: %s-%s\n' "$q36_pkgver" "$q36_pkgrel"

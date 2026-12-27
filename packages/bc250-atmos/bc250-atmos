@@ -1,0 +1,135 @@
+#!/bin/bash
+# bc250-atmos: height sound (7.1.4) for all programs on the BC-250, over HDMI.
+set -u
+LIB=${BC250_ATMOS_LIB:-/usr/lib/bc250-atmos}; DOC=/usr/share/doc/bc250-atmos
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/bc250-atmos; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/bc250-atmos
+ASOUND=${BC250_ATMOS_ASOUND:-/proc/asound}; DRM=${BC250_ATMOS_DRM:-/sys/class/drm}
+UNIT=bc250-atmos.service
+FILES=(DolbyMatEnc.dll DolbyMatEngine.dll)
+say() { printf '%s\n' "$*"; }
+die() { printf 'bc250-atmos: %s\n' "$*" >&2; exit 1; }
+usage() { cat <<T
+bc250-atmos on [atmos|neuralx]   turn it on (and keep it on after a restart)
+bc250-atmos off                  back to the normal output
+bc250-atmos status               what runs, what the receiver can do
+bc250-atmos setup [FOLDER]       get and check your own two encoder files (atmos only)
+
+atmos     7.1.4 as Dolby Atmos. Needs a receiver that takes Dolby MAT, and two files
+          from your own copy of Dolby Access ($DOC/ENCODER-FILES.md).
+neuralx   7.1 for a receiver set to DTS Neural:X, which plays the height sound above
+          you. Needs no extra files.
+T
+}
+# The HDMI/DisplayPort output with a display: prints "CARD_NUMBER CARD_ID ELD_FILE".
+hdmi() {
+	local e c
+	for e in "$ASOUND"/card*/eld#*; do
+		[ -r "$e" ] || continue
+		grep -q '^monitor_present[[:space:]]*1' "$e" && grep -q '^eld_valid[[:space:]]*1' "$e" || continue
+		c=${e%/eld#*}; c=${c##*/card}; say "$c $(cat "$ASOUND/card$c/id") $e"; return 0
+	done
+	return 1
+}
+# What the receiver says in its EDID: "mat-pcm" (MAT with channel sound, what we send), "mat" (TrueHD only) or nothing.
+mat_support() {
+	python3 -I - "$DRM" <<'P'
+import glob,sys
+best=''
+for d in glob.glob(sys.argv[1]+'/card*-*'):
+    try:
+        if open(d+'/status').read().strip()!='connected': continue
+        e=open(d+'/edid','rb').read()
+    except OSError: continue
+    for b in range(128,len(e)-127,128):
+        if e[b]!=2: continue
+        i=b+4; end=b+min(e[b+2],127)
+        while i<end:
+            tag,n=e[i]>>5,e[i]&31
+            if tag==1:
+                for k in range(i+1,i+1+n-2,3):
+                    if (e[k]>>3&15)==12: best='mat-pcm' if e[k+2]&1 else (best or 'mat')
+            i+=1+n
+print(best)
+P
+}
+have_files() { local f; for f in "${FILES[@]}"; do [ -s "$DATA/$f" ] || return 1; done; }
+mode() { cat "$STATE/mode" 2>/dev/null || echo atmos; }
+sink_of() { [ "$1" = neuralx ] && echo heights_neuralx || echo atmos; }
+sinks() { pactl list sinks short 2>/dev/null | cut -f2; }
+# The normal 7.1 output over HDMI.
+hdmi_sink() { sinks | grep -m1 -E '^alsa_output\..*hdmi.*surround71'; }
+running() { systemctl --user is-active -q "$UNIT"; }
+
+cmd_setup() {
+	if [ $# -gt 0 ]; then
+		local f; for f in "${FILES[@]}"; do [ -s "$1/$f" ] || die "$f is not in $1"; done
+		"$LIB/check-encoder-files.sh" "$1" || die "not a version we know: nothing was installed"
+		mkdir -p "$DATA"; [ "$1" -ef "$DATA" ] || for f in "${FILES[@]}"; do cp -- "$1/$f" "$DATA/$f" || exit 1; done
+	elif ! have_files; then
+		"$LIB/get-encoder-files.sh" -o "$DATA" || exit 1
+	fi
+	say "Preparing the encoder (once, a few seconds)..."
+	"$LIB/encoder.sh" setup || exit 1
+	say "Ready. Turn it on with: bc250-atmos on"
+}
+cmd_on() {
+	local m=${1:-$(mode)} s i def
+	case $m in atmos|neuralx) ;; *) usage; exit 2 ;; esac
+	if [ "$m" = atmos ]; then
+		have_files || die "the two encoder files are missing: run 'bc250-atmos setup' first"
+		hdmi >/dev/null || die "no receiver or TV on HDMI"
+		case $(mat_support) in
+			mat-pcm) ;;
+			*) [ "${2:-}" = force ] || die "your receiver or TV does not say that it takes Dolby MAT with channel sound. 'bc250-atmos on atmos force' tries it anyway; 'bc250-atmos on neuralx' works without it" ;;
+		esac
+		"$LIB/encoder.sh" setup || exit 1
+	fi
+	running && systemctl --user stop "$UNIT"
+	mkdir -p "$STATE"; say "$m" > "$STATE/mode"; s=$(sink_of "$m")
+	def=$(pactl get-default-sink); case $def in atmos|heights_neuralx|'') ;; *) say "$def" > "$STATE/previous" ;; esac
+	systemctl --user enable -q "$UNIT" && systemctl --user restart "$UNIT" || die "the service did not start: journalctl --user -u $UNIT"
+	for i in $(seq 60); do sinks | grep -qx "$s" && break; sleep .25; done
+	sinks | grep -qx "$s" || { systemctl --user disable -q --now "$UNIT"; restore; die "it did not start: journalctl --user -u $UNIT"; }
+	pactl set-default-sink "$s"; say "On ($m). Programs that were already playing may need a restart to use it."
+}
+restore() {
+	local p i; p=$(cat "$STATE/previous" 2>/dev/null) || return 0
+	for i in $(seq 20); do sinks | grep -qxF "$p" && break; sleep .25; done
+	if ! sinks | grep -qxF "$p"; then # looked at while HDMI was taken: have it looked at again
+		timeout 2 pw-reserve -n "Audio$(hdmi | cut -d' ' -f1)" -a rescan -r -p 1000 >/dev/null 2>&1
+		for i in $(seq 20); do sinks | grep -qxF "$p" && break; sleep .25; done
+	fi
+	sinks | grep -qxF "$p" && pactl set-default-sink "$p" || return 0
+	# Some seconds of silence in the background, so that the receiver stops showing Dolby Atmos.
+	head -c 960000 /dev/zero | timeout 8 pw-cat -p --raw --format s16 --rate 48000 --channels 2 --target "$p" - >/dev/null 2>&1 &
+	return 0
+}
+cmd_off() {
+	systemctl --user disable -q --now "$UNIT" 2>/dev/null; restore; say "Off. Output: $(pactl get-default-sink)"
+}
+cmd_status() {
+	local h; say "Service:   $(systemctl --user is-active "$UNIT") ($(mode))"; say "Output:    $(pactl get-default-sink 2>/dev/null)"
+	if h=$(hdmi); then say "HDMI:      $(sed -n 's/^monitor_name[[:space:]]*//p' "${h##* }")"; else say "HDMI:      nothing connected"; fi
+	case $(mat_support) in mat-pcm) say "Dolby MAT: yes" ;; mat) say "Dolby MAT: only TrueHD, use neuralx" ;; *) say "Dolby MAT: no, use neuralx" ;; esac
+	if have_files; then say "Encoder:   files present"; else say "Encoder:   files missing (bc250-atmos setup)"; fi
+}
+# Run by the service.
+cmd_run() {
+	local h n id; r=
+	if [ "$(mode)" = neuralx ]; then
+		until h=$(hdmi_sink); do sleep 2; done
+		sed "s|node.name = \"heights_neuralx.out\"|& target.object = \"$h\"|" "$LIB/neuralx.conf" > "$XDG_RUNTIME_DIR/bc250-neuralx.conf" || exit 1
+		exec pipewire -c "$XDG_RUNTIME_DIR/bc250-neuralx.conf"
+	fi
+	until h=$(hdmi); do sleep 2; done; read -r n id h <<<"$h"
+	"$LIB/encoder.sh" setup || { echo "bc250-atmos: the encoder does not start, giving up (bc250-atmos setup)" >&2; exit 78; } # before HDMI is taken
+	pw-reserve -n "Audio$n" -a "Dolby Atmos" -r -p 1000 >/dev/null 2>&1 & r=$!; trap '[ -z "$r" ] || kill "$r" 2>/dev/null' EXIT; sleep 1.2
+	"$LIB/realtime" "$LIB/spatial-sink" --layout 714 --latency "${BC250_ATMOS_BUFFER_MS:-100}" --watch "$h" --encoder "exec '$LIB/encoder.sh'" \
+		--out "alsa:hdmi:CARD=$id,DEV=0,AES0=0x06,AES1=0x82,AES2=0x00,AES3=0x0e"
+}
+case ${1:-} in
+	on|off|status|setup) c=$1; shift; "cmd_$c" "$@" ;;
+	run) cmd_run ;;
+	''|-h|--help|help) usage ;;
+	*) usage; exit 2 ;;
+esac

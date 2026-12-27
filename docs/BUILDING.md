@@ -78,6 +78,7 @@ bc250-cec
 bc250-paccache-cleanup
 bc250-fixes
 bc250-ch7218-fw
+bc250-atmos
 bc250-vcn-fw
 bc250-pytorch                 (optional: see below)
 q36-git                       (optional: see below)
@@ -154,6 +155,7 @@ A complete fixed release contains at least:
 - `bc250-paccache-cleanup` + its PKGBUILD, `.SRCINFO` and `bc250-paccache-cleanup-info.env`;
 - `bc250-fixes` + its PKGBUILD, `.SRCINFO` and `bc250-fixes-info.env`;
 - `bc250-ch7218-fw` + its PKGBUILD, `.SRCINFO` and `bc250-ch7218-fw-info.env`;
+- `bc250-atmos` + its PKGBUILD, `.SRCINFO` and `bc250-atmos-info.env`;
 - `bc250-vcn-fw` + its PKGBUILD, `.SRCINFO` and `bc250-vcn-fw-info.env`;
 - `bc250-pytorch` + its PKGBUILD, `.SRCINFO` and `bc250-pytorch-info.env`, once a wheel build is selected;
 - `q36-git` + its PKGBUILD, `.SRCINFO` and `q36-git-info.env`, once it has published;

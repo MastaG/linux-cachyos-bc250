@@ -1,0 +1,19 @@
+[Unit]
+Description=Height sound (Dolby Atmos or Neural:X) over HDMI for all programs
+After=pipewire.service wireplumber.service
+BindsTo=pipewire.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/bc250-atmos run
+Restart=always
+RestartSec=2
+RestartSteps=5
+RestartMaxDelaySec=30
+RestartPreventExitStatus=78
+TimeoutStopSec=5
+KillMode=control-group
+LimitRTPRIO=99
+
+[Install]
+WantedBy=pipewire.service

@@ -1,0 +1,38 @@
+# Opt-in, not a dependency of linux-cachyos-bc250-meta. Nothing starts by itself; "bc250-atmos on" is a command a person types.
+#
+# source= is the files next to this one. The two encoder files that the Atmos mode needs belong to Dolby and are not in here:
+# every user brings their own (ENCODER-FILES.md). The Neural:X mode needs none.
+pkgname=bc250-atmos
+pkgver=1
+pkgrel=1
+pkgdesc="Height sound for all programs on the BC-250: a 7.1.4 output that plays as Dolby Atmos (with your own encoder files) or through a receiver's DTS Neural:X"
+arch=('x86_64')
+url="https://github.com/MastaG/linux-cachyos-bc250"
+license=('MIT')
+depends=('pipewire' 'pipewire-pulse' 'wireplumber' 'alsa-lib' 'libpulse' 'bubblewrap' 'python' 'curl' 'util-linux' 'xdg-utils')
+optdepends=('proton-cachyos-native-bc250: Dolby Atmos mode (runs the encoder; proton-cachyos-slr-bc250 or protonge-latest-bc250 work too)')
+makedepends=('wine' 'clang' 'lld' 'pkgconf')
+install=bc250-atmos.install
+source=('spatial-sink.c' 'matpipe.c' 'display_stub.c' 'display_stub.def' 'Makefile' 'bc250-atmos' 'realtime' 'check-encoder-files.sh'
+        'encoder.sh' 'make-prefix.sh' 'get-encoder-files.sh' 'extract-dolby-dlls.sh' 'neuralx.conf' 'bc250-atmos.service'
+        'README.md' 'ENCODER-FILES.md' 'LICENSE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+options=('!debug' '!lto')
+
+build() {
+    cd "$srcdir"
+    mkdir -p helper && cp display_stub.c display_stub.def helper/
+    WINEPREFIX="$srcdir/wine" make
+}
+
+package() {
+    cd "$srcdir"
+    local l="$pkgdir/usr/lib/bc250-atmos" d="$pkgdir/usr/share/doc/bc250-atmos"
+    install -Dm755 bc250-atmos "$pkgdir/usr/bin/bc250-atmos"
+    install -Dm755 -t "$l" spatial-sink realtime check-encoder-files.sh encoder.sh make-prefix.sh get-encoder-files.sh extract-dolby-dlls.sh
+    install -Dm644 -t "$l" matpipe-atmos.exe neuralx.conf
+    install -Dm644 -t "$l/helper" helper/windows.devices.display.core.dll
+    install -Dm644 bc250-atmos.service "$pkgdir/usr/lib/systemd/user/bc250-atmos.service"
+    install -Dm644 -t "$d" README.md ENCODER-FILES.md
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/bc250-atmos/LICENSE"
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Runs a program with realtime priority if this user may (group "realtime" or "audio"), else as it is.
+chrt -r 10 true 2>/dev/null && exec chrt -r 10 "$@"
+echo "bc250-atmos: no right to realtime priority, sound may drop out under load (add yourself to the group 'realtime')" >&2
+exec "$@"
