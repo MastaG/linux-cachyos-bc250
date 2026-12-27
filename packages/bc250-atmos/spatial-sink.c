@@ -330,6 +330,12 @@ int main(int argc, char **argv)
 	if (g.pcm) { snd_pcm_drop(g.pcm); snd_pcm_close(g.pcm); }
 	if (g.file) fclose(g.file);
 	if (g.dumpf) fclose(g.dumpf);
-	if (enc > 0) { close(g.to_enc); close(g.from_enc); waitpid(enc, NULL, 0); }
+	if (enc > 0) { /* it ends by itself when its input closes; one that hangs is stopped, or the service would never start again */
+		close(g.to_enc); close(g.from_enc);
+		for (int i = 0; i < 20 && waitpid(enc, NULL, WNOHANG) == 0; i++) {
+			if (i == 19) { kill(enc, SIGKILL); waitpid(enc, NULL, 0); }
+			else nanosleep(&(struct timespec){0, 50000000}, NULL);
+		}
+	}
 	return r;
 }
