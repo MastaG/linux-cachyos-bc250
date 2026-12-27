@@ -20,7 +20,7 @@ patches/linux-cachyos-rc/
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
-`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048`: all forty-eight patches apply to a
+`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048` and `0049`: all forty-nine patches apply to a
 clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
 `0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
 moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
@@ -109,7 +109,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-eight BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048`:
+The stable and BORE kernels carry these forty-nine BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` and `0049`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -160,6 +160,7 @@ The stable and BORE kernels carry these forty-eight BC-250 patches in `patches/l
 0046-bc250-pcon-frl-bpc.patch
 0047-rtw89-coex-iterate-stations-mtx.patch
 0048-bc250-dv-through-pcon.patch
+0049-btrtl-skip-chip-subver-on-known-ic.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -907,6 +908,16 @@ whenever the quirk patch changes.
 the kernel warned once per boot about a context switch inside an RCU section when
 a Bluetooth controller connected. The station walk now relies on the wiphy lock,
 which its caller already holds. Drop it when mainline has the fix.
+
+### Realtek RTL8761BU: a Bluetooth adapter stuck in a reset loop
+
+`btrtl-skip-chip-subver-on-known-ic.patch` (`0049`, stable and BORE only: the RC set
+is frozen), from Omarchy's kernel (issue #54). Not BC-250 specific. Some RTL8761BU
+adapters (UGREEN `2b89:8761`, TP-Link `2357:0604`) sometimes do not answer the vendor
+register read `btrtl` starts with (`command 0xfc61 tx timeout`), and the reset that
+follows does not bring them back. The driver now asks for the standard HCI version
+first and leaves that read out when it already knows the chip and it is not an 8822B.
+Drop it when mainline has a fix.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 

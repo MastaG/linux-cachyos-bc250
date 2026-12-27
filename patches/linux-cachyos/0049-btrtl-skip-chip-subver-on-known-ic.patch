@@ -1,0 +1,101 @@
+Bluetooth: btrtl: skip the RTL_CHIP_SUBVER read on a chip that is already known
+
+btrtl_initialize() starts with a vendor register read (opcode 0xfc61). Some
+RTL8761BU adapters do not always answer it: seen on a TP-Link UB500
+(2357:0604), and on a UGREEN (2b89:8761) after a freeze and a reboot. btusb then
+resets the USB device, the read times out again, and the adapter stays in that
+loop until it is unplugged:
+
+  Bluetooth: hci0: command 0xfc61 tx timeout
+  Bluetooth: hci0: RTL: RTL: Read reg16 failed (-110)
+  Bluetooth: hci0: Resetting usb device.
+
+That read is only there to tell an 8822E from an 8822B. Ask for the standard HCI
+version first, and do the vendor read only for an 8822B or a chip that did not
+match (one with its firmware still loaded). Such a chip goes the same way as before.
+
+From Omarchy's kernel (omacom/omarchy-pkgs, linux-omarchy
+0675-bluetooth-btrtl-skip-chip-subver-on-known-ic.patch), asked for by mkukuruza
+(issue #54). Not specific to the BC-250. Drop it when mainline has a fix.
+
+--- a/drivers/bluetooth/btrtl.c
++++ b/drivers/bluetooth/btrtl.c
+@@ -1085,28 +1085,14 @@ struct btrtl_device_info *btrtl_initialize(struct hci_dev *hdev,
+ 	INIT_LIST_HEAD(&btrtl_dev->patch_subsecs);
+ 
+ check_version:
+-	ret = btrtl_vendor_read_reg16(hdev, RTL_CHIP_SUBVER, reg_val);
+-	if (ret < 0)
+-		goto err_free;
+-	lmp_subver = get_unaligned_le16(reg_val);
+-
+-	if (lmp_subver == RTL_ROM_LMP_8822B) {
+-		ret = btrtl_vendor_read_reg16(hdev, RTL_CHIP_REV, reg_val);
+-		if (ret < 0)
+-			goto err_free;
+-		hci_rev = get_unaligned_le16(reg_val);
+-
+-		/* 8822E */
+-		if (hci_rev == 0x000e) {
+-			hci_ver = 0x0c;
+-			lmp_ver = 0x0c;
+-			btrtl_dev->ic_info = btrtl_match_ic(lmp_subver, hci_rev,
+-							    hci_ver, hdev->bus,
+-							    chip_type);
+-			goto next;
+-		}
+-	}
+-
++	/* Read the HCI version before any vendor register read.
++	 * RTL_CHIP_SUBVER is opcode 0xfc61. The RTL8761BU in the TP-Link
++	 * UB500 (2357:0604) never completes it, btusb resets the USB device,
++	 * and that reset does not bring the controller back.
++	 *
++	 * The vendor read only distinguishes an 8822E from an 8822B. Skip
++	 * it once a known non-8822B controller has already matched.
++	 */
+ 	skb = btrtl_read_local_version(hdev);
+ 	if (IS_ERR(skb)) {
+ 		ret = PTR_ERR(skb);
+@@ -1131,6 +1117,41 @@ check_version:
+ 	btrtl_dev->ic_info = btrtl_match_ic(lmp_subver, hci_rev, hci_ver,
+ 					    hdev->bus, chip_type);
+ 
++	if (!btrtl_dev->ic_info || lmp_subver == RTL_ROM_LMP_8822B) {
++		u16 hci_lmp_subver = lmp_subver;
++		u16 hci_hci_rev = hci_rev;
++
++		ret = btrtl_vendor_read_reg16(hdev, RTL_CHIP_SUBVER, reg_val);
++		if (ret < 0)
++			goto err_free;
++		lmp_subver = get_unaligned_le16(reg_val);
++
++		if (lmp_subver == RTL_ROM_LMP_8822B) {
++			ret = btrtl_vendor_read_reg16(hdev, RTL_CHIP_REV, reg_val);
++			if (ret < 0)
++				goto err_free;
++			hci_rev = get_unaligned_le16(reg_val);
++
++			/* 8822E */
++			if (hci_rev == 0x000e) {
++				hci_ver = 0x0c;
++				lmp_ver = 0x0c;
++				btrtl_dev->ic_info = btrtl_match_ic(lmp_subver,
++								    hci_rev,
++								    hci_ver,
++								    hdev->bus,
++								    chip_type);
++				goto next;
++			}
++
++			hci_rev = hci_hci_rev;
++		}
++
++		lmp_subver = hci_lmp_subver;
++		btrtl_dev->ic_info = btrtl_match_ic(lmp_subver, hci_rev, hci_ver,
++						    hdev->bus, chip_type);
++	}
++
+ next:
+ 	rtl_dev_info(hdev, "examining hci_ver=%02x hci_rev=%04x lmp_ver=%02x lmp_subver=%04x",
+ 		     hci_ver, hci_rev,
