@@ -977,6 +977,8 @@ bytes unchanged and sends the Dolby vendor InfoFrame and the AVI InfoFrame as SD
 (GSP3 and GSP6, the slot `0041` added), because DC sends neither on DisplayPort.
 `amdgpu.dv_pcon=1` (0444) offers the connector properties on DisplayPort;
 `amdgpu.dv_pcon_avi=0` (0644, next modeset) leaves the AVI packet out for testing.
+With the option off no commit takes the connection lock for it (`dv_offered`, added when it was merged);
+with it on, every commit does.
 Needs `0041`.
 
 ### Solved: black screen from kernel takeover until a hotplug

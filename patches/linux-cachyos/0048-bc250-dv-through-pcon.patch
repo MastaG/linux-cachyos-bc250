@@ -21,7 +21,8 @@ The converter has to pass the packets on and leave the pixels alone. The
 driver cannot check that.
 
 Off by default: without amdgpu.dv_pcon=1 no property is added to a
-DisplayPort connector.
+DisplayPort connector, and no commit takes the connection lock for it
+(MastaG: the check ran on every page flip, also with the option off).
 
 Based-on-patch-by: CroqueMr (libreelec-x86-DV)
 Based-on-patch-by: Bryan Hoban (dangerouslaser/linux-ps5)
@@ -259,7 +260,7 @@ new file mode 100644
 index 0000000..0e2d03f
 --- /dev/null
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_dv.c
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,535 @@
 +// SPDX-License-Identifier: MIT
 +/* Standard-DV transport through native AMD DC HDMI. The player owns pixels
 + * and frame metadata; this adapter only protects and signals their transport.
@@ -300,6 +301,14 @@ index 0000000..0e2d03f
 +static bool dv_pcon_avi = true;
 +module_param_named(dv_pcon_avi, dv_pcon_avi, bool, 0644);
 +MODULE_PARM_DESC(dv_pcon_avi, "BC-250: also send the AVI InfoFrame to the converter with dv_pcon (default: on, next mode set)");
++
++/*
++ * Set when a connector got one of the two properties. Until then no state can
++ * ask for either, and amdgpu_dm_dv_add_affected() must not take the connection
++ * lock: it runs on every commit, and connector probing can hold that lock for
++ * a long time.
++ */
++static bool dv_offered;
 +
 +static bool dv_dcn_supported(enum dce_version version)
 +{
@@ -366,18 +375,22 @@ index 0000000..0e2d03f
 +	if (dv_standard) {
 +		connector->dv_standard_property = drm_property_create_bool(connector->base.dev,
 +				DRM_MODE_PROP_ATOMIC, "DVBRIDGE_DV_STANDARD_LAB");
-+		if (connector->dv_standard_property)
++		if (connector->dv_standard_property) {
 +			drm_object_attach_property(&connector->base.base,
 +					connector->dv_standard_property, 0);
++			WRITE_ONCE(dv_offered, true);
++		}
 +	}
 +	/* The HDR10 depth guard is for native HDMI only. */
 +	if (connector->base.connector_type != DRM_MODE_CONNECTOR_HDMIA)
 +		return;
 +	connector->hdr10_deep_color_property = drm_property_create_bool(connector->base.dev,
 +				DRM_MODE_PROP_ATOMIC, "DVBRIDGE_HDR10_DEEP_COLOR");
-+	if (connector->hdr10_deep_color_property)
++	if (connector->hdr10_deep_color_property) {
 +		drm_object_attach_property(&connector->base.base,
 +				connector->hdr10_deep_color_property, 0);
++		WRITE_ONCE(dv_offered, true);
++	}
 +}
 +
 +int amdgpu_dm_hdr10_validate(const struct dm_connector_state *state)
@@ -620,6 +633,9 @@ index 0000000..0e2d03f
 +	struct drm_connector *connector;
 +	struct drm_connector_state *con_state;
 +	int i, j, ret;
++
++	if (!READ_ONCE(dv_offered))
++		return 0;
 +
 +	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
 +		struct dc_stream_state *stream = to_dm_crtc_state(crtc_state)->stream;
