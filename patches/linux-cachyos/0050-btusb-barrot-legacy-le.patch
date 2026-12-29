@@ -1,0 +1,187 @@
+Bluetooth: btusb: legacy LE scan and connect on Barrot BR8554 (33fa:0010/0012)
+
+The Barrot BR8554 in the UGREEN BT5.4 (33fa:0010) and BT6.0 (33fa:0012) USB
+adapters advertises LE extended scanning, extended connect, extended
+advertising and the LE Coded PHY, but does not handle them:
+
+- It never answers LE Set Extended Scan Parameters (0x2041) with the
+  accept-list filter policy that background scanning uses. btusb resets the
+  USB device and the cycle starts over, so once an LE device is bonded the
+  adapter drops off USB every few seconds:
+
+    Bluetooth: hci0: command 0x2041 tx timeout
+    Bluetooth: hci0: Opcode 0x2041 failed: -110
+    Bluetooth: hci0: start background scanning failed: -110
+
+  LE pairing ends in a misleading org.bluez.Error.AuthenticationFailed: the
+  connection is never made.
+- With only HCI_QUIRK_BROKEN_EXT_SCAN set, the core still uses extended
+  advertising, and the firmware then answers the legacy scan commands with
+  Command Disallowed.
+- Right after an LE connection, it answers LE Read Remote Used Features
+  (0x2016) with Controller Busy (0x3a), and the core drops the link
+  (AuthenticationRejected in bluetoothctl).
+
+Set HCI_QUIRK_BROKEN_EXT_SCAN, _BROKEN_EXT_CREATE_CONN and _BROKEN_LE_CODED,
+hide the LE Extended Advertising bit in the LE Read Local Supported Features
+reply, and turn Controller Busy on LE Read Remote Used Features into success,
+followed by an LE Remote Features Complete with no features. The module
+parameter btusb.barrot_legacy_le=0 turns all of it off. Classic (BR/EDR) is
+untouched.
+
+Based on omocatodico/btusb-barrot (barrot-legacy-le.patch). A fix in the
+Bluetooth core has been posted to linux-bluetooth but is not in 7.4. Not
+specific to the BC-250. Drop it when mainline has a fix.
+
+--- a/drivers/bluetooth/btusb_main.c
++++ b/drivers/bluetooth/btusb_main.c
+@@ -38,6 +38,7 @@
+ static bool enable_autosuspend = IS_ENABLED(CONFIG_BT_HCIBTUSB_AUTOSUSPEND);
+ static bool enable_poll_sync = IS_ENABLED(CONFIG_BT_HCIBTUSB_POLL_SYNC);
+ static bool reset = true;
++static bool barrot_legacy_le = true;
+ 
+ static struct usb_driver btusb_driver;
+ 
+@@ -1084,6 +1085,8 @@
+ 	int suspend_count;
+ 	const struct usb_device_id *match_id;
+ 
++	__le16 barrot_feat_handle;
++
+ 	int (*recv_event)(struct hci_dev *hdev, struct sk_buff *skb);
+ 	int (*recv_acl)(struct hci_dev *hdev, struct sk_buff *skb);
+ 	int (*recv_intr)(struct btusb_data *data, void *buffer, int count);
+@@ -2439,6 +2442,15 @@
+ 
+ 	switch (hci_skb_pkt_type(skb)) {
+ 	case HCI_COMMAND_PKT:
++		/* Remember the handle for btusb_recv_event_barrot() */
++		if (skb->len >= HCI_COMMAND_HDR_SIZE + 2 &&
++		    get_unaligned_le16(skb->data) == HCI_OP_LE_READ_REMOTE_FEATURES) {
++			struct btusb_data *data = hci_get_drvdata(hdev);
++
++			data->barrot_feat_handle = cpu_to_le16(
++				get_unaligned_le16(skb->data + HCI_COMMAND_HDR_SIZE));
++		}
++
+ 		urb = alloc_ctrl_urb(hdev, skb);
+ 		if (IS_ERR(urb))
+ 			return PTR_ERR(urb);
+@@ -3003,6 +3015,81 @@
+ 	return hci_recv_frame(hdev, skb);
+ }
+ 
++/* Barrot BR8554 (33fa:0010/0012) advertises LE Extended Advertising, but
++ * hangs on extended scan commands. With HCI_QUIRK_BROKEN_EXT_SCAN set the
++ * core would still mix in extended advertising state, which makes the
++ * firmware reject the legacy scan commands too. Hide the feature bit so
++ * only legacy LE commands are used.
++ */
++/* Right after an LE connection the controller answers LE Read Remote Used
++ * Features with Controller Busy (0x3a), and the core drops the connection.
++ * Turn the error into success and complete the procedure with no features.
++ */
++static int btusb_barrot_fake_remote_features(struct hci_dev *hdev,
++					     struct sk_buff *skb)
++{
++	struct btusb_data *data = hci_get_drvdata(hdev);
++	struct hci_ev_cmd_status *cs = (void *)(skb->data + HCI_EVENT_HDR_SIZE);
++	struct hci_ev_le_remote_feat_complete *ev;
++	struct sk_buff *nskb;
++	int err;
++
++	bt_dev_warn(hdev, "Barrot: remote features status 0x%2.2x, faking completion",
++		    cs->status);
++	cs->status = 0x00;
++
++	nskb = bt_skb_alloc(HCI_EVENT_HDR_SIZE + 1 + sizeof(*ev), GFP_ATOMIC);
++	if (!nskb)
++		return hci_recv_frame(hdev, skb);
++
++	hci_skb_pkt_type(nskb) = HCI_EVENT_PKT;
++	skb_put_u8(nskb, HCI_EV_LE_META);
++	skb_put_u8(nskb, 1 + sizeof(*ev));
++	skb_put_u8(nskb, HCI_EV_LE_REMOTE_FEAT_COMPLETE);
++	ev = skb_put_zero(nskb, sizeof(*ev));
++	ev->handle = data->barrot_feat_handle;
++
++	err = hci_recv_frame(hdev, skb);
++	if (err) {
++		kfree_skb(nskb);
++		return err;
++	}
++
++	return hci_recv_frame(hdev, nskb);
++}
++
++static int btusb_recv_event_barrot(struct hci_dev *hdev, struct sk_buff *skb)
++{
++	if (barrot_legacy_le &&
++	    skb->len >= HCI_EVENT_HDR_SIZE + sizeof(struct hci_ev_cmd_status) &&
++	    skb->data[0] == HCI_EV_CMD_STATUS) {
++		struct hci_ev_cmd_status *cs =
++			(void *)(skb->data + HCI_EVENT_HDR_SIZE);
++
++		if (__le16_to_cpu(cs->opcode) == HCI_OP_LE_READ_REMOTE_FEATURES &&
++		    cs->status == 0x3a)	/* Controller Busy */
++			return btusb_barrot_fake_remote_features(hdev, skb);
++	}
++
++	if (barrot_legacy_le &&
++	    skb->len >= HCI_EVENT_HDR_SIZE + sizeof(struct hci_ev_cmd_complete) +
++			sizeof(struct hci_rp_le_read_local_features) &&
++	    skb->data[0] == HCI_EV_CMD_COMPLETE) {
++		struct hci_ev_cmd_complete *cc =
++			(void *)(skb->data + HCI_EVENT_HDR_SIZE);
++		struct hci_rp_le_read_local_features *rp =
++			(void *)(skb->data + HCI_EVENT_HDR_SIZE + sizeof(*cc));
++
++		if (__le16_to_cpu(cc->opcode) == HCI_OP_LE_READ_LOCAL_FEATURES &&
++		    !rp->status && (rp->features[1] & HCI_LE_EXT_ADV)) {
++			bt_dev_info(hdev, "Barrot: hiding LE extended advertising");
++			rp->features[1] &= ~HCI_LE_EXT_ADV;
++		}
++	}
++
++	return hci_recv_frame(hdev, skb);
++}
++
+ static void btusb_mtk_claim_iso_intf(struct btusb_data *data)
+ {
+ 	struct btmtk_data *btmtk_data;
+@@ -4514,6 +4601,8 @@
+ 		priv_size += sizeof(struct btrealtek_data);
+ 
+ 		data->recv_event = btusb_recv_event_realtek;
++	} else if (id->driver_info & BTUSB_BARROT) {
++		data->recv_event = btusb_recv_event_barrot;
+ 	} else if (id->driver_info & BTUSB_MEDIATEK) {
+ 		/* Allocate extra space for Mediatek device */
+ 		priv_size += sizeof(struct btmtk_data);
+@@ -4745,6 +4834,15 @@
+ 		hci_set_quirk(hdev, HCI_QUIRK_BROKEN_WRITE_AUTH_PAYLOAD_TIMEOUT);
+ 	}
+ 
++	if ((id->driver_info & BTUSB_BARROT) && barrot_legacy_le) {
++		/* LE extended scan/connect is advertised, but the controller
++		 * stops responding (0x2041 tx timeout, then USB reset).
++		 */
++		hci_set_quirk(hdev, HCI_QUIRK_BROKEN_EXT_SCAN);
++		hci_set_quirk(hdev, HCI_QUIRK_BROKEN_EXT_CREATE_CONN);
++		hci_set_quirk(hdev, HCI_QUIRK_BROKEN_LE_CODED);
++	}
++
+ 	if (!reset)
+ 		hci_set_quirk(hdev, HCI_QUIRK_RESET_ON_CLOSE);
+ 
+@@ -5135,6 +5233,9 @@
+ module_param(reset, bool, 0644);
+ MODULE_PARM_DESC(reset, "Send HCI reset command on initialization");
+ 
++module_param(barrot_legacy_le, bool, 0444);
++MODULE_PARM_DESC(barrot_legacy_le, "Barrot: use legacy LE scan/connect only (default on)");
++
+ MODULE_AUTHOR("Marcel Holtmann <marcel@holtmann.org>");
+ MODULE_DESCRIPTION("Generic Bluetooth USB driver ver " VERSION);
+ MODULE_VERSION(VERSION);

@@ -20,7 +20,7 @@ patches/linux-cachyos-rc/
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
-`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048` and `0049`: all forty-nine patches apply to a
+`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048` to `0050`: all fifty patches apply to a
 clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
 `0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
 moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
@@ -109,7 +109,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these forty-nine BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` and `0049`:
+The stable and BORE kernels carry these fifty BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` to `0050`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -161,6 +161,7 @@ The stable and BORE kernels carry these forty-nine BC-250 patches in `patches/li
 0047-rtw89-coex-iterate-stations-mtx.patch
 0048-bc250-dv-through-pcon.patch
 0049-btrtl-skip-chip-subver-on-known-ic.patch
+0050-btusb-barrot-legacy-le.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -918,6 +919,22 @@ register read `btrtl` starts with (`command 0xfc61 tx timeout`), and the reset t
 follows does not bring them back. The driver now asks for the standard HCI version
 first and leaves that read out when it already knows the chip and it is not an 8822B.
 Drop it when mainline has a fix.
+
+### Barrot BR8554 (UGREEN BT5.4/BT6.0): no LE devices, and a reset loop once one is bonded
+
+`btusb-barrot-legacy-le.patch` (`0050`, stable and BORE only: the RC set is frozen),
+based on [omocatodico/btusb-barrot](https://github.com/omocatodico/btusb-barrot). Not
+BC-250 specific. The Barrot chip in the UGREEN BT5.4 (`33fa:0010`) and BT6.0 (`33fa:0012`)
+adapters claims LE extended scanning, extended connect and extended advertising, but never
+answers LE Set Extended Scan Parameters with the accept-list policy background scanning uses
+(`command 0x2041 tx timeout`). btusb resets the device, so once an LE keyboard or mouse is
+bonded the adapter drops off USB every few seconds, taking classic devices like a DualSense
+with it. LE pairing fails with a misleading `AuthenticationFailed`. btusb now sets the
+broken-extended-scan, extended-connect and Coded PHY quirks for these IDs and hides the LE
+Extended Advertising bit, because with it the firmware rejects the legacy scan commands too.
+It also turns the Controller Busy the chip answers LE Read Remote Used Features with right
+after connecting into success, since the core drops the link on it. `btusb.barrot_legacy_le=0`
+turns it all off. Classic Bluetooth is unchanged. Drop it when mainline has a fix.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 
