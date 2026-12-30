@@ -24440,7 +24440,7 @@ index e2c7893bd25..5812f78fd99 100644
           pool->stride = radv_get_pipelinestat_query_size(device) * 2;
        } else {
 diff --git a/src/amd/vulkan/radv_queue.c b/src/amd/vulkan/radv_queue.c
-index cd573f909d9..08638682996 100644
+index 1c1ce7b6a9c..6d2c07c3cb7 100644
 --- a/src/amd/vulkan/radv_queue.c
 +++ b/src/amd/vulkan/radv_queue.c
 @@ -9,6 +9,8 @@
@@ -24493,8 +24493,8 @@ index cd573f909d9..08638682996 100644
  static VkResult
  radv_sparse_buffer_bind_memory(struct radv_device *device, const VkSparseBufferMemoryBindInfo *bind)
  {
-@@ -223,6 +259,16 @@ radv_queue_submit_empty(struct radv_queue *queue, struct vk_queue_submit *submis
-                                 submission->signals);
+@@ -222,6 +258,16 @@ radv_queue_submit_empty(struct radv_queue *queue, uint32_t wait_count, const str
+    return device->ws->cs_submit(ctx, &submit, wait_count, waits, signal_count, signals);
  }
  
 +static uint32_t
@@ -24510,7 +24510,7 @@ index cd573f909d9..08638682996 100644
  static void
  radv_set_ring_buffer(const struct radv_physical_device *pdev, struct radeon_winsys_bo *bo, uint32_t offset,
                       uint64_t ring_size, bool add_tid, bool swizzle_enable, bool oob_select_raw, uint32_t element_size,
-@@ -357,7 +403,7 @@ radv_fill_shader_rings(struct radv_device *device, uint32_t *desc, struct radeon
+@@ -356,7 +402,7 @@ radv_fill_shader_rings(struct radv_device *device, uint32_t *desc, struct radeon
     desc += 8;
  
     if (mesh_scratch_ring_bo) {
@@ -24519,7 +24519,7 @@ index cd573f909d9..08638682996 100644
                             false, false, false, 0, 0, &desc[0]);
     }
  
-@@ -982,7 +1028,7 @@ radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *devi
+@@ -981,7 +1027,7 @@ radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *devi
     }
  
     if (needs->task_rings && (!task_rings_bo || task_info.bo_size_bytes > task_rings_bo->size)) {
@@ -24528,7 +24528,7 @@ index cd573f909d9..08638682996 100644
  
        /* We write the control buffer from the CPU, so need to grant CPU access to the BO.
         * The draw ring needs to be zero-initialized otherwise the ready bits will be incorrect.
-@@ -1001,15 +1047,18 @@ radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *devi
+@@ -1000,15 +1046,18 @@ radv_update_preamble_cs(struct radv_queue_state *queue, struct radv_device *devi
     }
  
     if (!queue->ring_info.mesh_scratch_ring && needs->mesh_scratch_ring) {
@@ -24550,7 +24550,7 @@ index cd573f909d9..08638682996 100644
     }
  
     if (!queue->ring_info.ge_rings && needs->ge_rings) {
-@@ -2010,12 +2059,180 @@ fail:
+@@ -2035,10 +2084,180 @@ radv_queue_submit_bind(struct radv_queue *queue, struct vk_queue_submit *submiss
     return result;
  }
  
@@ -24692,8 +24692,7 @@ index cd573f909d9..08638682996 100644
  radv_queue_submit(struct vk_queue *vqueue, struct vk_queue_submit *submission)
  {
     struct radv_queue *queue = (struct radv_queue *)vqueue;
-    struct radv_device *device = radv_queue_device(queue);
--
++   struct radv_device *device = radv_queue_device(queue);
 +   const bool prof = unlikely(device->bc250_env.submit_profile);
 +   const uint64_t prof_t0 = prof ? os_time_get_nano() : 0;
 +   const struct radv_bc250_ws_prof prof_ws0 = prof ? radv_bc250_ws_prof : (struct radv_bc250_ws_prof){0};
@@ -24729,10 +24728,10 @@ index cd573f909d9..08638682996 100644
 +            (unsigned long long)trace_submit, (void *)submission->signals[i].sync,
 +            (unsigned long long)submission->signals[i].signal_value);
 +   }
-    VkResult result = radv_queue_submit_bind_sparse_memory(device, submission);
-    if (result != VK_SUCCESS)
-       goto fail;
-@@ -2029,7 +2246,53 @@ radv_queue_submit(struct vk_queue *vqueue, struct vk_queue_submit *submission)
+    VkResult result;
+ 
+    if (vk_queue_submit_has_bind(submission)) {
+@@ -2053,6 +2272,52 @@ radv_queue_submit(struct vk_queue *vqueue, struct vk_queue_submit *submission)
        result = radv_queue_submit_normal(queue, submission);
     }
  
@@ -24770,7 +24769,6 @@ index cd573f909d9..08638682996 100644
 +                 (unsigned long long)idx_records_total);
 +   }
 +
- fail:
 +   if (prof) {
 +      const struct radv_bc250_ws_prof *w = &radv_bc250_ws_prof;
 +      bc250_prof_add(queue, RADV_BC250_PROF_DRIVER_CALLS, 1);
@@ -24786,7 +24784,7 @@ index cd573f909d9..08638682996 100644
     if (result != VK_SUCCESS) {
        /* When something bad happened during the submission, such as
         * an out of memory issue, it might be hard to recover from
-@@ -2069,7 +2332,7 @@ radv_queue_init_common(struct radv_device *device, struct radv_queue *queue, int
+@@ -2092,7 +2357,7 @@ radv_queue_init_common(struct radv_device *device, struct radv_queue *queue, int
  {
     const struct radv_physical_device *pdev = radv_device_physical(device);
  
