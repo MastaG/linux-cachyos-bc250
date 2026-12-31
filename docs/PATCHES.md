@@ -1524,6 +1524,7 @@ patches/mesa/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa/0007-bc250-fsr4-production-defaults.patch
 patches/mesa/0008-bc250-kyty-dcc-import.patch
 patches/mesa/0009-bc250-kyty-dcc-layouts.patch
+patches/mesa/0010-bc250-compute-wave-id.patch
 ```
 
 The stable set is based on Mesa 26.3.0 (CachyOS since 2026-11-11). 26.3 branched from Mesa main in mid-October, so its `0002` is the Mesa main port, with the code that three later main changes touch (the command-buffer upload buffer, the PS input setup and the indirect Mesh draw packets) taken from the 26.2 port. The patch header lists them.
@@ -1634,10 +1635,20 @@ With the switch on:
 
 Checked here: applies on top of `0001`-`0008` against Mesa 26.3.2 and Mesa main; both build. On a BC-250 with KytyPS5-Native (`KYTY_PRESENT_DCC_IMPORT=3`): Silksong's title menu clean, its metadata all "uncompressed" after the pass; GT7 and Ghost of Yotei imported with the 64B modifier, no pass, unchanged. Not measured: the pass's GPU cost; Silksong past its menu.
 
+### Compute wave numbers from the local IDs (`0010`)
+
+**On by default on GFX1013; `RADV_BC250_WAVE_ID=0` turns it off** (read once when the Vulkan device is created; part of the pipeline cache key, so programs of one setting are never taken from the shader cache for the other). Other chips are unchanged.
+
+Purpose: GFX10.1 gives a compute shader no wave number (GFX10.3 does). Mesa takes the low 6 bits of the ordered append term in `tg_size` for it, for `gl_SubgroupID` and `gl_LocalInvocationIndex` in groups of more than one wave. That is right only while the counter behind the term starts at 0. On a BC-250 the graphics queue was seen to number its waves from 455 and, hours later in the same boot, from 309, and from 0 after a restart; the compute queue always from 0. Shaders that use the number then address the wrong group-shared memory: FSR 4 (the full model, through vkd3d-proton) builds up no history, its picture flickers and stays coarse until a restart. What moves the counter is not known. The kernel can reset it per submission (`AMDGPU_IB_FLAG_RESET_GDS_MAX_WAVE_ID`), but `gfx_v10_0.c` does so only for compute rings.
+
+With the patch, compute and task shaders derive both values from the local invocation IDs: index = x + y * size_x + z * size_x * size_y, wave = first lane's index >> log2(wave size). Only the ID registers of the dimensions larger than 1 are enabled, and only in shaders that need them. The driver's own shaders that can run partly filled groups of more than one dimension (`radv_unaligned_dispatch`) keep the old way; none of them reads either value.
+
+Checked here: applies with no fuzz on top of `0001`-`0009` against Mesa 26.3.2, 26.3.3 and Mesa main (`2f8478ce085`). On a BC-250, with a test program that feeds FSR 4 the same made-up frames: with the counter off zero the error is 24.7 without the patch and 8.80 with it; after a restart 8.80 both ways at the same GPU time (2.18 and 2.17 ms per frame).
+
 ## Patched stable CachyOS lib32-mesa
 
 `lib32-mesa` comes directly from the current CachyOS `mesa/lib32-mesa/PKGBUILD` at the same pinned packaging commit.  
-It receives the same nine-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
+It receives the same ten-patch production series and runtime gating as stable 64-bit Mesa. Source inclusion and a successful build do not by themselves extend the upstream v4 binary qualification to 32-bit workloads.
 
 The clean Arch build container explicitly enables `[multilib]` before dependency resolution.
 
@@ -1654,7 +1665,7 @@ mesa-git
 lib32-mesa-git
 ```
 
-The Git variant carries a separately rebased copy of `0001`-`0009`:
+The Git variant carries a separately rebased copy of `0001`-`0010`:
 
 ```text
 patches/mesa-git/0001-gfx1013-compute-queue-fix.patch
@@ -1666,9 +1677,10 @@ patches/mesa-git/0006-bc250-fsr4-resolution-variants.patch
 patches/mesa-git/0007-bc250-fsr4-production-defaults.patch
 patches/mesa-git/0008-bc250-kyty-dcc-import.patch
 patches/mesa-git/0009-bc250-kyty-dcc-layouts.patch
+patches/mesa-git/0010-bc250-compute-wave-id.patch
 ```
 
-The same runtime gating as stable Mesa applies: `0001` and the FSR4 patches `0003`-`0007` are on by default, and DirectMesh is on by default with a BC-250 (`RADV_DIRECTMESH=0` turns it off).
+The same runtime gating as stable Mesa applies: `0001`, the FSR4 patches `0003`-`0007` and `0010` are on by default, and DirectMesh is on by default with a BC-250 (`RADV_DIRECTMESH=0` turns it off).
 
 **`0002` is a real port, not a copy.** DirectMesh was written against Mesa 26.2.1, and Mesa main has moved underneath it in ways a clean `patch` run does not reveal — most of the incompatibilities surfaced as compile errors, not conflicts. Each one is resolved by keeping upstream's change and re-applying DirectMesh's intent on top, and the patch header lists them all. The ones worth knowing about:
 
@@ -1679,7 +1691,7 @@ The same runtime gating as stable Mesa applies: `0001` and the FSR4 patches `000
 - **Three more were found in the final review and handled.** An experimental, opt-in merge option (`RADV_BC250_MESH_MERGE`, not part of the `RADV_DIRECTMESH` preset and never run on hardware by its author) reads a value through an internal intrinsic that main now treats as a push constant, so its option A is pinned off on main until it is ported. Main newly rewrites Mesh/Task shared-memory access into subgroup shuffles, which would change which DirectMesh route a shader takes; that rewrite is skipped for Mesh/Task while DirectMesh is on, keeping the routes the author validated. And a VRS safety backstop that main narrowed to pipelines with a fragment shader is kept unconditional for the no-op VRS.
 - **One upstream optimisation is deliberately not taken.** Main skips the Mesh finale barrier under rasterizer discard; DirectMesh's culling and compaction passes read shared memory written before that barrier, so it stays unconditional, as it was for every GPU before.
 
-There is deliberately no separate `series` file. The build script explicitly applies the seven numbered patches in order through CachyOS' `mesa-userpatches` mechanism.
+There is deliberately no separate `series` file. The build script explicitly applies the ten numbered patches in order through CachyOS' `mesa-userpatches` mechanism.
 
 To switch explicitly to Git Mesa:
 

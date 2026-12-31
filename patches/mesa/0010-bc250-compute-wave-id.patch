@@ -1,0 +1,275 @@
+From 5c969bc8482e4ae51c4afc90f0c5dcda4f21f9b2 Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Thu, 31 Dec 2026 12:31:58 +0200
+Subject: [PATCH] ac/nir,radv: number compute waves by their local IDs on
+ GFX1013
+
+Symptom: on a BC-250, compute shaders that read gl_SubgroupID or
+gl_LocalInvocationIndex on the graphics queue can get wrong values,
+until a restart. FSR 4 (the full model, through vkd3d-proton)
+then builds up no history: its picture flickers and stays coarse.
+
+Cause: GFX10.1 has no wave ID in tg_size (GFX10.3 has). Mesa uses the
+low 6 bits of the ordered append term for it ("we can use the ordered
+id because ORDERED_APPEND_* is set to zero"), which is right only while
+the counter behind that term starts at 0. Observed on GFX1013: the
+graphics queue numbered the waves from 455, some hours later from 309,
+and from 0 after a restart; the compute queue from 0 each time. amdgpu_drm.h documents
+AMDGPU_IB_FLAG_RESET_GDS_MAX_WAVE_ID as resetting the wave ID counters
+for the IB, and gfx_v10_0.c acts on it only for compute rings. What
+moves the counter is not known.
+
+Change: for compute and task shaders on GFX1013,
+- local_invocation_index = x + y * size_x + z * size_x * size_y, from
+  the local invocation ID VGPRs;
+- subgroup_id = the first lane's index >> log2(wave size).
+radv_shader_info enables the ID VGPRs of the dimensions larger than 1
+for shaders that need them. It relies on waves being filled in linear
+order, as the old code does (wave ID * wave size + mbcnt).
+
+Partly filled groups (PARTIAL_TG_EN) come only from the driver's own
+unaligned dispatches: 8x8, 16x16 and 64x1 meta shaders and BVH shaders of
+one wave. None of them reads either value. Internal shaders with more than
+one dimension keep the old way all the same, because index / wave size
+does not hold there; so do variable group sizes. In one dimension a
+partial group is a prefix of the full one. The BVH build shaders that read
+gl_SubgroupID (PLOC, triangle pairing) are one-dimensional, are dispatched
+in whole groups and get the change.
+
+RADV_BC250_WAVE_ID=0 turns it off; it is on by default and read once when
+the Vulkan device is created. The switch is a bit of the compiler's cache
+key, which every pipeline and shader hash covers, so programs of one
+setting are never taken from the cache for the other. The key of other
+chips is unchanged.
+
+Measured on a BC-250 (40 CUs) with a test program that feeds the same
+made-up frames to the upscaler. Counter at 455 and at 309: error of FSR 4
+full 24.7 without the change (n=4), 8.80 with it (n=2). Counter at 0
+after a restart: 8.80 both ways, and the same GPU time, 2.18 ms without
+and 2.17 ms with it (n=4 each); FSR 4's lighter model 1.09 ms both ways.
+A test of 10 workgroup shapes in wave32 and wave64: linear lane order in
+all 20 cases on both queues; with the counter at 309, 19 of 20 cases read
+a wrong number on the graphics queue without the change, none with it.
+
+Not covered: task shaders on hardware, the LLVM backend, ray tracing
+stages, radeonsi (same code in ac_nir, not switched on there).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/amd/common/nir/ac_nir.h                   |  6 ++
+ .../nir/ac_nir_lower_intrinsics_to_args.c     | 55 +++++++++++++++++++
+ src/amd/vulkan/radv_device.c                  |  2 +
+ src/amd/vulkan/radv_pipeline.c                |  1 +
+ src/amd/vulkan/radv_shader.h                  | 32 ++++++++++-
+ src/amd/vulkan/radv_shader_info.c             |  9 +++
+ 6 files changed, 104 insertions(+), 1 deletion(-)
+
+diff --git a/src/amd/common/nir/ac_nir.h b/src/amd/common/nir/ac_nir.h
+index 23e891a..fbf33b3 100644
+--- a/src/amd/common/nir/ac_nir.h
++++ b/src/amd/common/nir/ac_nir.h
+@@ -103,6 +103,12 @@ typedef struct {
+    unsigned workgroup_size;
+    bool use_llvm;
+    bool load_grid_size_from_user_sgpr;
++   /* Compute only: derive local_invocation_index and subgroup_id from the local invocation ID VGPRs
++    * and not from the ordered append term of tg_size. The caller must enable those VGPRs, and must not
++    * set this for a variable workgroup size or for groups that a dispatch can leave partly filled in
++    * more than one dimension.
++    */
++   bool cs_wave_id_from_local_ids;
+ } ac_nir_lower_intrinsics_to_args_options;
+ 
+ bool ac_nir_lower_intrinsics_to_args(nir_shader *shader, const struct ac_shader_args *ac_args,
+diff --git a/src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c b/src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c
+index f51b184..384aa33 100644
+--- a/src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c
++++ b/src/amd/common/nir/ac_nir_lower_intrinsics_to_args.c
+@@ -21,6 +21,8 @@ typedef struct {
+    nir_def *tes_v;
+    nir_def *tes_patch_id;
+    nir_def *tes_rel_patch_id;
++   nir_def *cs_lane_index;
++   nir_def *cs_wave_id;
+ } lower_intrinsics_to_args_state;
+ 
+ static nir_def *
+@@ -42,6 +44,54 @@ preload_arg(lower_intrinsics_to_args_state *s, nir_function_impl *impl, struct a
+    return value;
+ }
+ 
++/* The index of the lane in its workgroup, from the local invocation IDs. This needs waves that are
++ * filled in linear order (x, then y, then z). The code it replaces needs the same: wave ID * wave size
++ * + mbcnt. A test on GFX1013 found linear order for 10 workgroup shapes in wave32 and wave64, with and
++ * without quad derivatives (radv_nir_opt_tid_function relies on it for those too), on the graphics and
++ * on the compute queue.
++ */
++static nir_def *
++load_cs_lane_index(lower_intrinsics_to_args_state *s, nir_function_impl *impl)
++{
++   if (s->cs_lane_index)
++      return s->cs_lane_index;
++
++   nir_builder start_b = nir_builder_at(nir_before_impl(impl));
++   const shader_info *info = &impl->function->shader->info;
++   const struct ac_arg ids[] = {
++      s->args->local_invocation_id_x,
++      s->args->local_invocation_id_y,
++      s->args->local_invocation_id_z,
++   };
++   assert(!info->workgroup_size_variable && !s->args->local_invocation_ids_packed.used);
++
++   unsigned stride = 1;
++   nir_def *index = NULL;
++   for (unsigned i = 0; i < 3; i++) {
++      const unsigned size = info->workgroup_size[i];
++      if (size > 1) {
++         nir_def *id = ac_nir_load_arg_upper_bound(&start_b, s->args, ids[i], size - 1);
++         id = nir_imul_imm(&start_b, id, stride);
++         index = index ? nir_iadd_nuw(&start_b, index, id) : id;
++      }
++      stride *= size;
++   }
++   return s->cs_lane_index = index ? index : nir_imm_int(&start_b, 0);
++}
++
++static nir_def *
++load_cs_wave_id(lower_intrinsics_to_args_state *s, nir_function_impl *impl)
++{
++   if (s->cs_wave_id)
++      return s->cs_wave_id;
++
++   nir_def *index = load_cs_lane_index(s, impl);
++   nir_builder start_b = nir_builder_at(nir_after_def(index));
++   /* Every lane gives the same result. */
++   return s->cs_wave_id = nir_ushr_imm(&start_b, nir_read_first_invocation(&start_b, index),
++                                       util_logbase2(s->options->wave_size));
++}
++
+ static nir_def *
+ load_subgroup_id_lowered(lower_intrinsics_to_args_state *s, nir_builder *b)
+ {
+@@ -55,10 +105,13 @@ load_subgroup_id_lowered(lower_intrinsics_to_args_state *s, nir_builder *b)
+       } else if (s->options->gfx_level >= GFX10_3) {
+          assert(s->args->tg_size.used);
+          return ac_nir_unpack_arg_wg_div(b, s->args, s->args->tg_size, 20, 5);
++      } else if (s->options->cs_wave_id_from_local_ids) {
++         return load_cs_wave_id(s, b->impl);
+       } else {
+          /* GFX6-10 don't actually support a wave id, but we can
+           * use the ordered id because ORDERED_APPEND_* is set to
+           * zero in the compute dispatch initiator.
++          * It is not always counted from 0, see cs_wave_id_from_local_ids.
+           */
+          assert(s->args->tg_size.used);
+          return ac_nir_unpack_arg_wg_div(b, s->args, s->args->tg_size, 6, 6);
+@@ -506,6 +559,8 @@ lower_intrinsic_to_arg(nir_builder *b, nir_intrinsic_instr *intrin, void *state)
+       } else if (s->options->workgroup_size <= s->options->wave_size) {
+          /* Just a subgroup invocation ID. */
+          replacement = nir_mbcnt_amd(b, nir_imm_intN_t(b, ~0ull, s->options->wave_size), nir_imm_int(b, 0));
++      } else if (s->options->cs_wave_id_from_local_ids && s->options->hw_stage == AC_HW_COMPUTE_SHADER) {
++         replacement = load_cs_lane_index(s, b->impl);
+       } else if (s->options->gfx_level < GFX12 && s->options->hw_stage == AC_HW_COMPUTE_SHADER && s->options->wave_size == 64) {
+          /* After the AND the bits are already multiplied by 64 (left shifted by 6) so we can just
+           * feed that to mbcnt. (GFX12 doesn't have tg_size)
+diff --git a/src/amd/vulkan/radv_device.c b/src/amd/vulkan/radv_device.c
+index 52cab64..6b8f176 100644
+--- a/src/amd/vulkan/radv_device.c
++++ b/src/amd/vulkan/radv_device.c
+@@ -1340,6 +1340,8 @@ radv_device_init_compiler_info(struct radv_device *device)
+             .bc250_pack_triangle_vertices = pdev->bc250_native_mesh &&
+                radv_dm_bool("BC250_EXPERIMENTAL_PACK_TRIANGLE_VERTICES", false),
+             .bc250_native_task = pdev->bc250_native_task,
++            .bc250_wave_id = pdev->info.family == CHIP_GFX1013 &&
++               debug_get_bool_option("RADV_BC250_WAVE_ID", true),
+             .bc250_split_mesh = pdev->bc250_native_mesh &&
+                radv_dm_bool("RADV_BC250_SPLIT_MESH", false),
+             .bc250_direct_split = pdev->bc250_native_mesh &&
+diff --git a/src/amd/vulkan/radv_pipeline.c b/src/amd/vulkan/radv_pipeline.c
+index 067bc0f..b5e2d04 100644
+--- a/src/amd/vulkan/radv_pipeline.c
++++ b/src/amd/vulkan/radv_pipeline.c
+@@ -531,6 +531,7 @@ radv_postprocess_nir(const struct radv_compiler_info *compiler_info, const struc
+                                           (stage->stage == MESA_SHADER_TASK &&
+                                            compiler_info->key.bc250_native_task) ||
+                                           compiler_info->key.load_grid_size_from_user_sgpr,
++         .cs_wave_id_from_local_ids = radv_cs_wave_id_from_local_ids(compiler_info, &stage->nir->info),
+       });
+    NIR_PASS(_, stage->nir, radv_nir_lower_abi, gfx_level, stage, gfx_state, compiler_info->hw.address32_hi);
+ 
+diff --git a/src/amd/vulkan/radv_shader.h b/src/amd/vulkan/radv_shader.h
+index d5ed8a3..039bd10 100644
+--- a/src/amd/vulkan/radv_shader.h
++++ b/src/amd/vulkan/radv_shader.h
+@@ -725,10 +725,11 @@ struct radv_compiler_info {
+       uint32_t bc250_mesh_compact_lds : 1; /* RADV_BC250_MESH_COMPACT_LDS: smaller LDS layout for expanded Mesh. */
+       uint32_t bc250_split_prep_free : 1; /* RADV_BC250_SPLIT_PREP_FREE: direct split shaders carry the piece select. */
+       uint32_t bc250_mesh_implicit_tris : 1; /* RADV_BC250_MESH_IMPLICIT_TRIS: derived expanded Mesh connectivity. */
++      uint32_t bc250_wave_id : 1; /* RADV_BC250_WAVE_ID, see radv_cs_wave_id_from_local_ids. */
+       /* Upstream spent 3 of the 28 padding bits this word had in 26.2.1 (use_elf,
+        * msrtss and one more), so the BC-250 fields no longer fit in two words: fill the third one
+        * explicitly, so the byte-hashed cache key never includes uninitialised bits. */
+-      uint32_t padding : 28;
++      uint32_t padding : 27;
+ 
+       int32_t force_aniso;
+ 
+@@ -873,6 +874,35 @@ struct radv_compiler_info {
+    struct spirv_capabilities spirv_caps;
+    nir_shader_compiler_options nir_options[MESA_VULKAN_SHADER_STAGES];
+ };
++
++/* RADV_BC250_WAVE_ID (GFX1013, on by default, 0 turns it off).
++ *
++ * GFX10.1 has no wave ID in tg_size (GFX10.3 has). Mesa takes the low 6 bits of the ordered append term
++ * for it, which is right only while the counter behind that term starts at 0. Observed on GFX1013: the
++ * graphics queue numbered the waves from 455, later from 309, and from 0 after a restart; the compute
++ * queue always from 0. amdgpu_drm.h has
++ * AMDGPU_IB_FLAG_RESET_GDS_MAX_WAVE_ID for these counters; the GFX10 kernel code acts on it only for
++ * compute rings.
++ *
++ * Two cases keep the old way:
++ * - A variable workgroup size (no Vulkan shader has one, shader objects included).
++ * - Internal shaders with a group of more than one dimension: RADV may dispatch them with PARTIAL_TG_EN
++ *   (radv_unaligned_dispatch). A 16x16 group filled 8x16 has lanes 0-7, 16-23, ..., so "index / wave size"
++ *   skips or repeats a wave number there. None of them reads either value today. In one dimension a
++ *   partial group is a prefix of the full one and the numbers hold; the BVH build shaders that read
++ *   gl_SubgroupID are such, and are dispatched in whole groups. Applications cannot make partial groups.
++ */
++static inline bool
++radv_cs_wave_id_from_local_ids(const struct radv_compiler_info *compiler_info, const struct shader_info *info)
++{
++   if (!compiler_info->key.bc250_wave_id || (info->stage != MESA_SHADER_COMPUTE && info->stage != MESA_SHADER_TASK) ||
++       info->workgroup_size_variable)
++      return false;
++
++   const unsigned dims = (info->workgroup_size[0] > 1) + (info->workgroup_size[1] > 1) + (info->workgroup_size[2] > 1);
++   return !info->internal || dims <= 1;
++}
++
+ struct radv_shader_stage;
+ 
+ void radv_optimize_nir(struct nir_shader *shader, bool optimize_conservatively);
+diff --git a/src/amd/vulkan/radv_shader_info.c b/src/amd/vulkan/radv_shader_info.c
+index 286eef1..610b57f 100644
+--- a/src/amd/vulkan/radv_shader_info.c
++++ b/src/amd/vulkan/radv_shader_info.c
+@@ -1279,6 +1279,15 @@ radv_nir_shader_info_pass(const struct radv_compiler_info *compiler_info, const
+                                         radv_shader_should_clear_lds(compiler_info, nir);
+    info->cs.derivative_group = nir->info.derivative_group;
+ 
++   /* Only the dimensions the workgroup has; ac_nir_lower_intrinsics_to_args reads no others. */
++   if (radv_cs_wave_id_from_local_ids(compiler_info, &nir->info) &&
++       (nir->info.stage == MESA_SHADER_TASK || radv_shader_should_clear_lds(compiler_info, nir) ||
++        BITSET_TEST(nir->info.system_values_read, SYSTEM_VALUE_LOCAL_INVOCATION_INDEX) ||
++        BITSET_TEST(nir->info.system_values_read, SYSTEM_VALUE_SUBGROUP_ID))) {
++      for (unsigned i = 0; i < 3; i++)
++         info->cs.uses_thread_id[i] |= nir->info.workgroup_size[i] > 1;
++   }
++
+    if (nir->info.stage == MESA_SHADER_COMPUTE || nir->info.stage == MESA_SHADER_TASK ||
+        nir->info.stage == MESA_SHADER_MESH) {
+       for (int i = 0; i < 3; ++i)
+-- 
+2.53.0
+

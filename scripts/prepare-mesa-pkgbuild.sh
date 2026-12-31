@@ -108,6 +108,7 @@ inject = (
     '# BC-250 / GFX1013 patch set. 0008 and 0009 (Kyty DCC import) are off unless\n'
     '# RADV_BC250_KYTY_DCC_IMPORT=1. 0001 and the FSR4 patches 0003-0007 are on by\n'
     '# default; 0002 (DirectMesh mesh/task shaders) is on with a BC-250 unless RADV_DIRECTMESH=0.\n'
+    '# 0010 (compute wave numbers) is on with a GFX1013 unless RADV_BC250_WAVE_ID=0.\n'
     f'source+=(\n{names}\n)\n'
     f'sha256sums+=(\n{sha256s}\n)\n'
     f'b2sums+=(\n{b2s}\n)\n\n'
