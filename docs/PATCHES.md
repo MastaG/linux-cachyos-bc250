@@ -1657,11 +1657,23 @@ Checked here: applies on top of `0001`-`0008` against Mesa 26.3.2 and Mesa main;
 
 **On by default on GFX1013; `RADV_BC250_WAVE_ID=0` turns it off** (read once when the Vulkan device is created; part of the pipeline cache key, so programs of one setting are never taken from the shader cache for the other). Other chips are unchanged.
 
-Purpose: GFX10.1 gives a compute shader no wave number (GFX10.3 does). Mesa takes the low 6 bits of the ordered append term in `tg_size` for it, for `gl_SubgroupID` and `gl_LocalInvocationIndex` in groups of more than one wave. That is right only while the counter behind the term starts at 0. On a BC-250 the graphics queue was seen to number its waves from 455 and, hours later in the same boot, from 309, and from 0 after a restart; the compute queue always from 0. Shaders that use the number then address the wrong group-shared memory: FSR 4 (the full model, through vkd3d-proton) builds up no history, its picture flickers and stays coarse until a restart. What moves the counter is not known. The kernel can reset it per submission (`AMDGPU_IB_FLAG_RESET_GDS_MAX_WAVE_ID`), but `gfx_v10_0.c` does so only for compute rings.
+Purpose: GFX10.1 gives a compute shader no wave number (GFX10.3 does). Mesa takes the low 6 bits of the ordered append term in `tg_size` for it, for `gl_SubgroupID` and `gl_LocalInvocationIndex` in groups of more than one wave. That is right only while the counter behind the term starts at 0. On a BC-250 the graphics queue was seen to number its waves from 455, 309, 583 and 506, each value staying until something moved it again, and from 0 after a restart; the compute queue always from 0. Shaders that use the number then address the wrong group-shared memory: FSR 4 (the full model, through vkd3d-proton) builds up no history, its picture flickers and stays coarse until a restart. What moves the counter is not proven: twice it was at 0 before one PS5 title ran in an emulator and off zero after it, so any program that uses ordered append on the graphics queue is a candidate. It stays moved for every program started later. The kernel can reset it per submission (`AMDGPU_IB_FLAG_RESET_GDS_MAX_WAVE_ID`), but `gfx_v10_0.c` does so only for compute rings.
 
 With the patch, compute and task shaders derive both values from the local invocation IDs: index = x + y * size_x + z * size_x * size_y, wave = first lane's index >> log2(wave size). Only the ID registers of the dimensions larger than 1 are enabled, and only in shaders that need them. The driver's own shaders that can run partly filled groups of more than one dimension (`radv_unaligned_dispatch`) keep the old way; none of them reads either value.
 
-Checked here: applies with no fuzz on top of `0001`-`0009` against Mesa 26.3.2, 26.3.3 and Mesa main (`2f8478ce085`). On a BC-250, with a test program that feeds FSR 4 the same made-up frames: with the counter off zero the error is 24.7 without the patch and 8.80 with it; after a restart 8.80 both ways at the same GPU time (2.18 and 2.17 ms per frame).
+Checked here: applies with no fuzz on top of `0001`-`0009` against Mesa 26.3.2, 26.3.3 and Mesa main (`2f8478ce085`).
+
+Measured on a BC-250 (40 CUs) with a test program that feeds FSR 4 the same made-up frames (error of the picture, lower is better) and one that checks the wave numbers of 10 group shapes in wave32 and wave64:
+
+| Build | Counter | Off | On |
+|---|---|---|---|
+| this series on 26.3.3, `libvulkan_radeon.so` only | 506 | 24.98-25.00 (n=4), 19 of 20 cases wrong | 8.80 (n=4), 0 of 20 wrong |
+| private build before the switch | 455, 309 | 24.7 (n=4), 19 of 20 wrong | 8.80 (n=2), 0 of 20 wrong |
+| private build before the switch | 0 | 8.80 (n=4), 2.18 ms per frame | 8.80 (n=4), 2.17 ms per frame |
+
+The 26.3.3 library was built from the package's own PKGBUILD with the other drivers, OpenGL, video and the layers switched off. Its runs alternated on and off with one cache folder, so the switch does keep the cached programs apart. The private build used the same formula without the switch and without the exceptions for the driver's own shaders and variable group sizes; the numbers in the header of `0010` and in the commit that added it come from that build. GPU time with the counter at 0 has not been measured on the 26.3.3 build.
+
+PC games: 3,439 compute pipelines from the Fossilize databases of nine games, compiled with the 26.3.3 library both ways: 116 programs in four games change, none loses waves, the largest growth in code size is 0.17 %, and the totals get slightly smaller. For the largest of these games 2,400 of 3,855 pipelines were compiled.
 
 ## Patched stable CachyOS lib32-mesa
 
