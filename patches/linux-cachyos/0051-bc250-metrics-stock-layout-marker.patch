@@ -1,0 +1,163 @@
+From: MastaG <mastag@gmail.com>
+Date: Thu, 31 Dec 2026 11:00:00 +0100
+Subject: [PATCH] drm/amd/pm: detect the stock-layout 8-core metrics on BC-250
+
+The current MeiMeiDXEv3 SMU Patch no longer widens the SMU metrics table. It
+keeps the stock 6-core layout, stores 0x67 in Current.Spare and puts cores
+6/7 in the last 12 bytes of the stock transfer. The driver chose the widened
+layout from the core count alone, so with such a BIOS every sensor was read
+from a wrong offset (GPU temperature 0 C, VDDGFX 42 V).
+
+Look for the magic value in every transfer and decode the matching layout.
+Nothing has to be configured. Boards without it are decoded as before.
+
+In current builds of that patch SampleStopTime overwrites the power of cores
+6/7. Report it as not available unless Average.Spare is 1, which fixed builds
+set. The Average table can be empty, so use the Current values then.
+---
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
+index fd361fb..a89d0b8 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/smu11/cyan_skillfish_ppt.c
+@@ -140,6 +140,7 @@ MODULE_PARM_DESC(cs_eight_core_map,
+ enum cyan_skillfish_metrics_layout {
+ 	CS_METRICS_STOCK,		/* 6 cores, 116-byte tables */
+ 	CS_METRICS_8CORE,		/* patched SMU, 136-byte tables */
++	CS_METRICS_STOCK_TAIL,		/* patched SMU, stock tables + cores 6/7 */
+ };
+ 
+ static uint16_t cyan_skillfish_core_count(void)
+@@ -154,8 +155,44 @@ static uint16_t cyan_skillfish_core_count(void)
+ 	return cores;
+ }
+ 
+-static enum cyan_skillfish_metrics_layout cyan_skillfish_metrics_layout(void)
++/*
++ * There are two 8-core firmware patches. The older one widens every per-core
++ * array (CS_METRICS_8CORE). The newer one (MeiMeiDXEv3 SMU Patch) keeps the
++ * stock tables, stores a magic value in Current.Spare and puts cores 6/7 in
++ * the last 12 bytes of the stock transfer, which the driver does not use. The
++ * core count cannot tell them apart, so look for the magic value in every
++ * transfer. In the widened layout the same offset is the upper half of
++ * Current[1] (mA), which would need more than 6700 A to match.
++ */
++#define CS_METRICS_TAIL_MAGIC	0x67
++
++struct cyan_skillfish_metrics_tail {
++	uint16_t CoreFrequency[2];
++	uint16_t CorePower[2];
++	uint16_t CoreTemperature[2];
++};
++
++static_assert(offsetof(SmuMetricsTable_t, Spare) == 0x72);
++static_assert(offsetof(SmuMetrics_t, SampleStartTime) == 0xe8);
++static_assert(offsetof(SmuMetrics_t, SampleStartTime) +
++	      sizeof(struct cyan_skillfish_metrics_tail) == sizeof(SmuMetrics_t));
++
++/* Average.Spare is 1 when the power of cores 6/7 is valid. */
++static bool cyan_skillfish_tail_complete(const void *buf)
+ {
++	const SmuMetrics_t *m = buf;
++
++	return m->Average.Spare == 1;
++}
++
++static enum cyan_skillfish_metrics_layout
++cyan_skillfish_metrics_layout(const void *buf)
++{
++	const SmuMetrics_t *m = buf;
++
++	if (m->Current.Spare == CS_METRICS_TAIL_MAGIC)
++		return CS_METRICS_STOCK_TAIL;
++
+ 	if (!cs_eight_core_map && cyan_skillfish_core_count() < 8)
+ 		return CS_METRICS_STOCK;
+ 
+@@ -232,6 +269,15 @@ static void cyan_skillfish_decode_metrics(const void *buf,
+ 
+ 	memset(view, 0, sizeof(*view));
+ 
++	/*
++	 * The firmware clears the Average table after every transfer, so it is
++	 * empty until the next sample. Older builds of this firmware patch
++	 * never fill it. The SOC clock is not 0 in a valid table.
++	 */
++	if (layout == CS_METRICS_STOCK_TAIL &&
++	    !((const SmuMetrics_t *)buf)->Average.SocclkFrequency)
++		average = false;
++
+ 	if (layout == CS_METRICS_8CORE) {
+ 		const SmuMetrics_8core_t *m = buf;
+ 		const SmuMetricsTable_8core_t *t = average ? &m->Average
+@@ -253,7 +299,7 @@ static void cyan_skillfish_decode_metrics(const void *buf,
+ 	}
+ 
+ 	/*
+-	 * Stock 116-byte table: the 6-core layout.
++	 * Stock 116-byte table: the 6-core layout, with or without the tail.
+ 	 */
+ 	{
+ 		const SmuMetrics_t *m = buf;
+@@ -269,6 +315,26 @@ static void cyan_skillfish_decode_metrics(const void *buf,
+ 			view->core_temp_valid[i] = true;
+ 			view->c0_valid[i]	= true;
+ 		}
++
++		if (layout == CS_METRICS_STOCK_TAIL) {
++			const struct cyan_skillfish_metrics_tail *x =
++				(const void *)&m->SampleStartTime;
++
++			view->ncores = clamp_t(uint16_t,
++					       cyan_skillfish_core_count(), 6, 8);
++			/*
++			 * No C0 residency for cores 6/7. In older builds of the
++			 * firmware patch SampleStopTime overwrites their power.
++			 */
++			for (i = 6; i < view->ncores; i++) {
++				view->CoreFrequency[i]	= x->CoreFrequency[i - 6];
++				view->CoreTemperature[i] = x->CoreTemperature[i - 6];
++				view->core_temp_valid[i] = true;
++				view->CorePower[i]	= x->CorePower[i - 6];
++				view->core_power_valid[i] =
++					cyan_skillfish_tail_complete(buf);
++			}
++		}
+ 		view->GfxclkFrequency = t->GfxclkFrequency;
+ 		CS_VIEW_COPY_TAIL(view, t);
+ 	}
+@@ -468,7 +534,7 @@ cyan_skillfish_get_smu_metrics_data(struct smu_context *smu,
+ 		return ret;
+ 
+ 	cyan_skillfish_decode_metrics(smu_table->metrics_table,
+-				      cyan_skillfish_metrics_layout(),
++				      cyan_skillfish_metrics_layout(smu_table->metrics_table),
+ 				      average, &view);
+ 
+ 	switch (member) {
+@@ -626,6 +692,8 @@ static const char *cyan_skillfish_layout_name(enum cyan_skillfish_metrics_layout
+ 	switch (layout) {
+ 	case CS_METRICS_8CORE:
+ 		return "8-core";
++	case CS_METRICS_STOCK_TAIL:
++		return "8-core, stock tables";
+ 	default:
+ 		return "6-core stock";
+ 	}
+@@ -644,7 +712,7 @@ static int cyan_skillfish_emit_smu_table(struct smu_context *smu, char *buf,
+ 	if (ret)
+ 		return ret;
+ 
+-	layout = cyan_skillfish_metrics_layout();
++	layout = cyan_skillfish_metrics_layout(smu_table->metrics_table);
+ 	cyan_skillfish_decode_metrics(smu_table->metrics_table, layout, false,
+ 				      &view);
+ 
+@@ -841,7 +909,7 @@ static ssize_t cyan_skillfish_get_gpu_metrics(struct smu_context *smu,
+ 	if (ret)
+ 		return ret;
+ 
+-	layout = cyan_skillfish_metrics_layout();
++	layout = cyan_skillfish_metrics_layout(&metrics);
+ 	cyan_skillfish_decode_metrics(&metrics, layout, false, &cur);
+ 	cyan_skillfish_decode_metrics(&metrics, layout, true, &avg);
+ 

@@ -20,7 +20,7 @@ patches/linux-cachyos-rc/
 
 **Moving the stable set to 7.4.0 (2026-12-21).** CachyOS moved its stable and BORE kernels
 to `cachyos-7.4.0-1`. Between the last RC and the first stable release little changes, so
-`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048` to `0050`: all fifty patches apply to a
+`patches/linux-cachyos` started as a copy of the 7.4-rc7 set and adds `0048` to `0051`: all fifty-one patches apply to a
 clean `cachyos-7.4.0-1` tree with **no fuzz**; nine landed at an offset (`0007`, `0017`,
 `0024`, `0025`, `0030`, `0042`, `0043`, `0045`, `0046`) and only their hunk line numbers were
 moved, so every patch makes the same changes as its RC twin and `DIFFERENT_BY_SERIES` is empty.
@@ -109,7 +109,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these fifty BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` to `0050`:
+The stable and BORE kernels carry these fifty-one BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` to `0051`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -162,6 +162,7 @@ The stable and BORE kernels carry these fifty BC-250 patches in `patches/linux-c
 0048-bc250-dv-through-pcon.patch
 0049-btrtl-skip-chip-subver-on-known-ic.patch
 0050-btusb-barrot-legacy-le.patch
+0051-bc250-metrics-stock-layout-marker.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -935,6 +936,23 @@ Extended Advertising bit, because with it the firmware rejects the legacy scan c
 It also turns the Controller Busy the chip answers LE Read Remote Used Features with right
 after connecting into success, since the core drops the link on it. `btusb.barrot_legacy_le=0`
 turns it all off. Classic Bluetooth is unchanged. Drop it when mainline has a fix.
+
+### GPU sensors with the current MeiMeiDXEv3 SMU Patch
+
+`bc250-metrics-stock-layout-marker.patch` (`0051`, stable and BORE only: the RC set is
+frozen), always on, nothing to configure. There are two SMU firmware patches for boards with
+8 CPU cores. The older one widens the metrics table; the current
+[MeiMeiDXEv3 SMU Patch](https://github.com/RescueMei/BC250-DXEv3-SMU-Patch) keeps AMD's
+own table and puts cores 7 and 8 behind it. `0001` chose the wide layout from the number of
+cores alone, so with such a BIOS every GPU sensor was wrong: 0 °C, 42 V, 20 GHz. A GPU
+governor that reads the temperature then never slows a hot GPU down. The driver now looks
+for the marker (`Current.Spare` = `0x67`) in every transfer and reads the matching layout.
+Boards without it are read as before.
+
+In current builds of that SMU patch the power of cores 7 and 8 is a timestamp and the averages
+stay 0 ([fix](https://github.com/RescueMei/BC250-DXEv3-SMU-Patch/pull/6)). That power is
+reported as not available unless the BIOS has the fix, and the current values take the place of
+empty averages. Checked on one BC-250 (P3.00, 8 cores, 40 CUs) with both versions.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 
