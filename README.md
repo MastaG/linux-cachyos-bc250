@@ -220,6 +220,9 @@ Skip the rest of this step if that says `6` — everything works out of the box 
 >   the firmware to a USB stick and reboots you into the flashing environment.
 >   Flashing firmware can brick a board if it is interrupted, so read its
 >   README first and do not do it on a machine you cannot afford to lose.
+>   Or, as a test version, our own combination with TPM 2.0 and the CU unlock
+>   in the BIOS: <https://github.com/MastaG/bc250-bios>. It needs kernel
+>   7.4.0-6.560 or newer.
 > - **Patch the SMU firmware yourself from a running system**, if you would
 >   rather not flash a new BIOS:
 >   <https://github.com/rw-r-r-0644/bc250-smu-unlock>
@@ -934,6 +937,10 @@ Each of these is genuinely optional; the defaults are fine.
   disabled compute units with `amdgpu.bc250_cc_write_mode=3`, or only the
   healthy ones with `amdgpu.bc250_cc_wgp_mask`. **Read the thermal
   notes first**: it raises power draw, and not every board is stable at 40 CUs.
+- **[BIOS with TPM 2.0, 8 cores and the CU unlock](https://github.com/MastaG/bc250-bios)**
+  — a modified P3.00, a test version. The CUs are then set in the BIOS, so leave
+  `amdgpu.bc250_cc_write_mode` out. **Flashing can brick a board**: have a
+  3.3 V programmer and a backup. Nothing here needs it.
 - **[4K120 at 4:4:4 over HDMI 2.1](docs/HDMI.md#4k120-at-444-over-an-hdmi-21-adapter)** —
   on by default; `amdgpu.bc250_hdmi21=0` switches DSC and HDMI 2.1 PCON
   negotiation off. Only does anything with an active DP→HDMI 2.1 FRL adapter.
