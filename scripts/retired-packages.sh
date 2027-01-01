@@ -39,6 +39,10 @@ RETIRED_PACKAGES=(
     lichii-bc250
     # Moved to the same repository (2026-11-11), with its archived builds.
     kytyps5-native-git
+    # CachyOS's own packages, hosted here while its repositories lagged behind;
+    # they ship 3.17.4 now (2027-01-01) and ours would hold every board back.
+    gamescope
+    lib32-gamescope
 )
 
 # Needs remove_pkgbase_from_repo from repo-package-helpers.sh; callers source

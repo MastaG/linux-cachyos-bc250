@@ -973,9 +973,8 @@ class ReadmePackageTableTests(unittest.TestCase):
         built = {p.name[len("build-"):-len("-package.sh")]
                  for p in (ROOT / "scripts").glob("build-*-package.sh")}
         # scripts/build-package.sh builds the three kernel families; mesa and
-        # mesa-git each produce a lib32 split alongside; build-gamescope-package.sh
-        # builds lib32-gamescope after gamescope.
-        built |= {"linux-cachyos-bc250", "lib32-mesa-git", "lib32-gamescope"}
+        # mesa-git each produce a lib32 split alongside.
+        built |= {"linux-cachyos-bc250", "lib32-mesa-git"}
         for row in rows:
             for name in re.findall(r"`([^`]+)`", row.split("|")[1]):
                 with self.subTest(package=name):
