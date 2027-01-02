@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Sat, 2 Jan 2027 13:20:00 +0200
+Subject: [PATCH] drm/amdgpu: BC-250 compute ring with tunnelling for programs
+ that ask for it
+
+Symptom: compute work that has to be done in time (the final picture pass
+and the frame generation of KytyPS5-Native, sent by Vulkan) waits behind a
+game's graphics work, on a compute queue of its own too.
+
+Cause: a dispatch gets ahead of graphics work that waits for the shader
+cores only with COMPUTE_DISPATCH_INITIATOR.TUNNEL_ENABLE, which RADV sets
+in every dispatch, on a queue with CP_HQD_PQ_CONTROL.TUNNEL_DISPATCH.
+amdgpu sets the queue's bit on its one high-priority compute ring alone,
+and a context above normal priority takes CAP_SYS_NICE. The PS5 sets it on
+a title's queues.
+
+Measured on the BC-250, no game, a made-up graphics load and a 4K picture
+by compute, submit to done, middle of two rounds that agree; the bit was
+set on the normal rings through debugfs:
+
+  load, one job      normal  normal+tunnel  high, no tunnel  high (stock)
+  23 ms              186 ms  0.92 ms        12.1 ms          0.91 ms
+  23 ms, 16 parts   13.2 ms  0.28 ms         1.1 ms          0.27 ms
+  60 ms              418 ms  2.16 ms        31.8 ms          2.14 ms
+
+So it is tunnelling that helps, not the priority. The load ran equally
+fast in all of them.
+
+Change: amdgpu.bc250_tunnel_ring=1 (read-only, default N) keeps the last
+compute ring out of the balance over the normal rings and sets
+TUNNEL_DISPATCH in its MQD, at normal priority. AMDGPU_CTX_OP_BC250_TUNNEL
+(0xbc27) lets a DRM file send compute ring indices of its choice there.
+Programs that do not ask never reach that ring; they have one normal ring
+less to share. Setting the bit on every normal ring was not done: RADV's
+TUNNEL_ENABLE in every dispatch would put each Vulkan program's compute
+work ahead of everybody's graphics.
+
+With the parameter off no ring, MQD or scheduler list changes and the op
+fails with EOPNOTSUPP. With it on, any program that may open the render
+node may ask, without the CAP_SYS_NICE that the high-priority ring takes:
+it can hold up graphics, so it is for a machine whose owner trusts what
+runs on it.
+
+Compiled (amdgpu_ctx, amdgpu_ring, gfx_v10_0) for 7.4.0 with clang 23.1.7
+and W=1, no warnings. Not run on a board. Open: the ring shares MEC pipe 3
+with comp_1.3.0 and with KFD queues at the same queue priority; whether a
+long job there holds it up is not measured.
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c  | 53 ++++++++++++++++++++++++++++++++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h  |  4 +++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.h  |  2 ++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c |  6 ++--
+ drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c   | 15 +++++++++
+ include/uapi/drm/amdgpu_drm.h            | 24 +++++++++++++++
+ 6 files changed, 102 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+index 3c6ff303a..bb7e90e1b 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c
+@@ -255,6 +255,16 @@ static int amdgpu_ctx_init_entity(struct amdgpu_ctx *ctx, u32 hw_ip,
+ 		num_scheds = 1;
+ 	}
+ 
++	/* BC-250: this file asked for the tunnelling ring for this index (AMDGPU_CTX_OP_BC250_TUNNEL) */
++	if (hw_ip == AMDGPU_HW_IP_COMPUTE && hw_prio == AMDGPU_GFX_PIPE_PRIO_NORMAL &&
++	    adev->gfx.bc250_tunnel_ring &&
++	    (READ_ONCE(ctx->mgr->bc250_tunnel_rings) & BIT(ring))) {
++		sched = &adev->gfx.bc250_tunnel_ring->sched;
++		scheds = &sched;
++		num_scheds = 1;
++		entity->bc250_tunnel = true;
++	}
++
+ 	/* disable load balance if the hw engine retains context among dependent jobs */
+ 	if (hw_ip == AMDGPU_HW_IP_VCN_ENC ||
+ 	    hw_ip == AMDGPU_HW_IP_VCN_DEC ||
+@@ -668,6 +678,42 @@ static int amdgpu_ctx_stable_pstate(struct amdgpu_device *adev,
+ 	return r;
+ }
+ 
++/* BC-250: AMDGPU_CTX_OP_BC250_TUNNEL, see include/uapi/drm/amdgpu_drm.h */
++static int amdgpu_ctx_bc250_tunnel(struct amdgpu_device *adev, struct amdgpu_ctx_mgr *mgr,
++				   const struct drm_amdgpu_ctx_in *in)
++{
++	struct amdgpu_ring *tunnel = adev->gfx.bc250_tunnel_ring;
++	u32 rings = in->flags, changed, i;
++	struct amdgpu_ctx *ctx;
++	unsigned long id;
++	int r = 0;
++
++	BUILD_BUG_ON(AMDGPU_CTX_BC250_TUNNEL_RINGS >> AMDGPU_MAX_ENTITY_NUM);
++
++	if (in->ctx_id || in->priority)
++		return -EINVAL;
++	if (rings != AMDGPU_CTX_BC250_TUNNEL_PROBE && (rings & ~AMDGPU_CTX_BC250_TUNNEL_RINGS))
++		return -EINVAL;
++	if (!tunnel || !tunnel->sched.ready)
++		return -EOPNOTSUPP;
++	if (rings == AMDGPU_CTX_BC250_TUNNEL_PROBE)
++		return 0;
++
++	xa_lock(&mgr->ctx_handles);
++	changed = mgr->bc250_tunnel_rings ^ rings;
++	xa_for_each(&mgr->ctx_handles, id, ctx) {
++		for (i = 0; i < amdgpu_ctx_num_entities[AMDGPU_HW_IP_COMPUTE]; i++) {
++			if ((changed & BIT(i)) && READ_ONCE(ctx->entities[AMDGPU_HW_IP_COMPUTE][i]))
++				r = -EBUSY;
++		}
++	}
++	if (!r)
++		WRITE_ONCE(mgr->bc250_tunnel_rings, rings);
++	xa_unlock(&mgr->ctx_handles);
++
++	return r;
++}
++
+ int amdgpu_ctx_ioctl(struct drm_device *dev, void *data,
+ 		     struct drm_file *filp)
+ {
+@@ -726,6 +772,9 @@ int amdgpu_ctx_ioctl(struct drm_device *dev, void *data,
+ 			return -EINVAL;
+ 		r = amdgpu_ctx_stable_pstate(adev, fpriv, id, true, &stable_pstate);
+ 		break;
++	case AMDGPU_CTX_OP_BC250_TUNNEL:
++		r = amdgpu_ctx_bc250_tunnel(adev, &fpriv->ctx_mgr, &args->in);
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -821,6 +870,10 @@ static void amdgpu_ctx_set_entity_priority(struct amdgpu_ctx *ctx,
+ 	drm_sched_entity_set_priority(&aentity->entity,
+ 				      amdgpu_ctx_to_drm_sched_prio(priority));
+ 
++	/* BC-250: the tunnelling ring was asked for by index; an override does not move it */
++	if (aentity->bc250_tunnel)
++		return;
++
+ 	/* set hw priority */
+ 	if (hw_ip == AMDGPU_HW_IP_COMPUTE || hw_ip == AMDGPU_HW_IP_GFX) {
+ 		hw_prio = amdgpu_ctx_get_hw_prio(ctx, hw_ip);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
+index a4b89eca4..cd6c6316f 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.h
+@@ -39,6 +39,8 @@ struct amdgpu_ctx_mgr;
+ struct amdgpu_ctx_entity {
+ 	uint32_t		hw_ip;
+ 	uint64_t		sequence;
++	/* BC-250: on adev->gfx.bc250_tunnel_ring (AMDGPU_CTX_OP_BC250_TUNNEL) */
++	bool			bc250_tunnel;
+ 	struct drm_sched_entity	entity;
+ 	struct dma_fence	*fences[];
+ };
+@@ -63,6 +65,8 @@ struct amdgpu_ctx_mgr {
+ 	struct amdgpu_device	*adev;
+ 	struct xarray		ctx_handles;
+ 	atomic64_t		time_spend[AMDGPU_HW_IP_NUM];
++	/* BC-250: compute ring indices that go to adev->gfx.bc250_tunnel_ring (AMDGPU_CTX_OP_BC250_TUNNEL) */
++	u32			bc250_tunnel_rings;
+ };
+ 
+ extern const unsigned int amdgpu_ctx_num_entities[AMDGPU_HW_IP_NUM];
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.h
+index 5939e1fb3..2bb661fd9 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.h
+@@ -473,6 +473,8 @@ struct amdgpu_gfx {
+ 	unsigned			num_gfx_rings;
+ 	struct amdgpu_ring		compute_ring[AMDGPU_MAX_COMPUTE_RINGS * AMDGPU_MAX_GC_INSTANCES];
+ 	unsigned			num_compute_rings;
++	/* BC-250: the compute ring kept apart for tunnelling (gfx_v10_0 bc250_tunnel_ring), NULL for none */
++	struct amdgpu_ring		*bc250_tunnel_ring;
+ 	struct amdgpu_irq_src		eop_irq;
+ 	struct amdgpu_irq_src		priv_reg_irq;
+ 	struct amdgpu_irq_src		priv_inst_irq;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c
+index 3af08e7d7..666829a57 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c
+@@ -368,7 +368,9 @@ int amdgpu_ring_init(struct amdgpu_device *adev, struct amdgpu_ring *ring,
+ 	ring->hw_prio = hw_prio;
+ 	ring->vmid_wait = dma_fence_get_stub();
+ 
+-	if (!ring->no_scheduler && ring->funcs->type < AMDGPU_HW_IP_NUM) {
++	/* BC-250: the tunnelling ring is for those who ask for it (AMDGPU_CTX_OP_BC250_TUNNEL), not for the balance */
++	if (!ring->no_scheduler && ring->funcs->type < AMDGPU_HW_IP_NUM &&
++	    ring != adev->gfx.bc250_tunnel_ring) {
+ 		hw_ip = ring->funcs->type;
+ 		num_sched = &adev->gpu_sched[hw_ip][hw_prio].num_scheds;
+ 		adev->gpu_sched[hw_ip][hw_prio].sched[(*num_sched)++] =
+@@ -839,7 +841,7 @@ static void amdgpu_ring_to_mqd_prop(struct amdgpu_ring *ring,
+ 	 */
+ 	prop->hqd_active = ring->funcs->type == AMDGPU_RING_TYPE_KIQ;
+ 
+-	prop->allow_tunneling = is_high_prio_compute;
++	prop->allow_tunneling = is_high_prio_compute || ring == adev->gfx.bc250_tunnel_ring;
+ 	if (is_high_prio_compute || is_high_prio_gfx) {
+ 		prop->hqd_pipe_priority = AMDGPU_GFX_PIPE_PRIO_HIGH;
+ 		prop->hqd_queue_priority = AMDGPU_GFX_QUEUE_PRIORITY_MAXIMUM;
+diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
+index e8341d6db..2d12a494e 100644
+--- a/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/gfx_v10_0.c
+@@ -157,6 +157,14 @@ int amdgpu_bc250_gfx_vmid_align(struct amdgpu_device *adev, unsigned int vmid, b
+ 	return 0;
+ }
+ 
++
++/* BC-250: sets the last compute ring apart with TUNNEL_DISPATCH at normal priority, for the compute
++ * rings a file asks for with AMDGPU_CTX_OP_BC250_TUNNEL. amdgpu sets that bit on its high-priority
++ * ring only, which takes CAP_SYS_NICE; the PS5 sets it on a title's queues.
++ */
++static bool bc250_tunnel_ring;
++module_param(bc250_tunnel_ring, bool, 0444);
++MODULE_PARM_DESC(bc250_tunnel_ring, "BC-250: keep one compute ring with tunnelling for programs that ask for it (AMDGPU_CTX_OP_BC250_TUNNEL; any program may, and can hold up graphics with it; default N = stock)");
+ #define GFX10_MEC_HPD_SIZE	2048
+ 
+ #define F32_CE_PROGRAM_RAM_SIZE		65536
+@@ -4812,6 +4820,13 @@ static int gfx_v10_0_compute_ring_init(struct amdgpu_device *adev, int ring_id,
+ 		+ ring->pipe;
+ 	hw_prio = amdgpu_gfx_is_high_priority_compute_queue(adev, ring) ?
+ 			AMDGPU_RING_PRIO_2 : AMDGPU_RING_PRIO_DEFAULT;
++	/* BC-250: the high-priority ring and at least one normal one stay for everybody else */
++	if (bc250_tunnel_ring && adev->pdev->device == BC250_PCI_DEVICE_ID_GFX &&
++	    ring_id >= 2 && ring_id == adev->gfx.num_compute_rings - 1) {
++		adev->gfx.bc250_tunnel_ring = ring;
++		dev_info(adev->dev, "BC-250: %s keeps compute tunnelling for programs that ask for it\n",
++			 ring->name);
++	}
+ 	/* type-2 packets are deprecated on MEC, use type-3 instead */
+ 	return amdgpu_ring_init(adev, ring, 1024, &adev->gfx.eop_irq, irq_type,
+ 			     hw_prio, NULL);
+diff --git a/include/uapi/drm/amdgpu_drm.h b/include/uapi/drm/amdgpu_drm.h
+index 24abbbe08..618290c70 100644
+--- a/include/uapi/drm/amdgpu_drm.h
++++ b/include/uapi/drm/amdgpu_drm.h
+@@ -262,6 +262,30 @@ union drm_amdgpu_bo_list {
+ #define AMDGPU_CTX_OP_QUERY_STATE2	4
+ #define AMDGPU_CTX_OP_GET_STABLE_PSTATE	5
+ #define AMDGPU_CTX_OP_SET_STABLE_PSTATE	6
++/*
++ * BC-250, not upstream: compute tunnelling for some of this file's compute
++ * rings (amdgpu.bc250_tunnel_ring=1). in.flags is a mask of compute ring
++ * indices, the .ring of a submission (bits 0 to 3): every context of this file
++ * sends those to the one normal-priority hardware ring that has
++ * CP_HQD_PQ_CONTROL.TUNNEL_DISPATCH set. There a dispatch with
++ * COMPUTE_DISPATCH_INITIATOR.TUNNEL_ENABLE goes ahead of graphics work that
++ * waits for the shader cores. The mask replaces the one before, 0 takes it
++ * back. in.ctx_id and in.priority must be 0. Any client of the render node may
++ * ask, without CAP_SYS_NICE: what it sends there can hold up graphics.
++ *
++ * A context chooses the ring at its first submission on an index: one above
++ * normal priority then takes the high-priority ring, which has the bit anyway.
++ * A later priority override does not move it to or from the tunnelling ring.
++ * So set the mask before the first submission, with none under way: -EBUSY if
++ * a context of this file has used an index whose setting would change.
++ * -EOPNOTSUPP: the parameter is off, another device, or the ring failed its
++ * test. -EINVAL: a wrong argument, or a kernel
++ * without this op. AMDGPU_CTX_BC250_TUNNEL_PROBE alone changes nothing and
++ * only reports.
++ */
++#define AMDGPU_CTX_OP_BC250_TUNNEL	0xbc27
++#define AMDGPU_CTX_BC250_TUNNEL_RINGS	0xf
++#define AMDGPU_CTX_BC250_TUNNEL_PROBE	(1u << 31)
+ 
+ /* GPU reset status */
+ #define AMDGPU_CTX_NO_RESET		0

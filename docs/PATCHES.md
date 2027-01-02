@@ -109,7 +109,7 @@ fails before CI ever builds it.
 
 ### Kernel patch set
 
-The stable and BORE kernels carry these fifty-one BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` to `0051`:
+The stable and BORE kernels carry these fifty-two BC-250 patches in `patches/linux-cachyos` — used by `linux-cachyos-bc250` and `linux-cachyos-bore-bc250` (Linux 7.4.0). The RC kernel carries the same patches under the same numbers, without `0048` to `0052`:
 
 ```text
 0001-bc250-8core-metrics.patch
@@ -163,6 +163,7 @@ The stable and BORE kernels carry these fifty-one BC-250 patches in `patches/lin
 0049-btrtl-skip-chip-subver-on-known-ic.patch
 0050-btusb-barrot-legacy-le.patch
 0051-bc250-metrics-stock-layout-marker.patch
+0052-bc250-compute-tunnel-ring.patch
 ```
 
 `patches/linux-cachyos-rc` is the same list, spelled out here as well because the
@@ -953,6 +954,28 @@ In current builds of that SMU patch the power of cores 7 and 8 is a timestamp an
 stay 0 ([fix](https://github.com/RescueMei/BC250-DXEv3-SMU-Patch/pull/6)). That power is
 reported as not available unless the BIOS has the fix, and the current values take the place of
 empty averages. Checked on one BC-250 (P3.00, 8 cores, 40 CUs) with both versions.
+
+### KytyPS5: a compute ring with tunnelling (`0052`)
+
+`bc250-compute-tunnel-ring.patch` (`0052`, stable and BORE only: the RC set is
+frozen), **off by default**: `amdgpu.bc250_tunnel_ring=1` turns it on, read at load.
+
+A compute dispatch gets ahead of graphics work that waits for the shader cores only when the
+dispatch has TUNNEL_ENABLE, which RADV sets in every one, and its queue has TUNNEL_DISPATCH.
+amdgpu sets the queue's bit on its one high-priority ring alone, which takes `CAP_SYS_NICE`.
+With the parameter on, the last compute ring is kept out of the balance and gets the bit at
+normal priority. Only programs that ask reach it (`AMDGPU_CTX_OP_BC250_TUNNEL`, `0xbc27`,
+documented in `amdgpu_drm.h`); the others share six normal rings instead of seven.
+
+Measured on a BC-250 without the patch, the bit set on the normal rings by debugfs, a 4K
+picture by compute beside a made-up graphics load of 23 ms jobs: 186 ms from submit to done
+as it is, 0.92 ms with tunnelling, 12.1 ms at high priority without it, 0.91 ms at high
+priority as amdgpu sets it up. So tunnelling brings the gain, not the priority.
+
+Any program that may open the render node may ask, and can hold up graphics with it: for a
+machine whose owner trusts what runs on it. KytyPS5-Native does not ask yet. The patch is
+compiled, not run on a board. Not measured: whether a long job on the same pipe (`comp_1.3.0`
+or a KFD queue) holds the ring up.
 
 ### CH7218 DSC decoder errors after a warm reboot: the DSC status check
 
