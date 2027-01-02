@@ -67,6 +67,7 @@ code. `0019` worked around that rule and no longer applied: it lost those parts,
 screens (issue #46) get their VRR from upstream now, and only the SDP v1.3 packing for the
 PCON is left. 7.4-rc7 still has the rule, and the frozen RC set keeps the longer `0019`. The
 other patches still apply without fuzz. Not run on a board.
+`0052` came on 2027-01-02: all fifty-two patches apply to `cachyos-7.4.0-5` without fuzz.
 
 **Rebasing onto 7.4-rc1.** The RC set was an exact copy of the stable set while both
 targeted 7.3; it is now generated against its own tag. All twenty-eight patches were
