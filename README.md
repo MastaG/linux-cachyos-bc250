@@ -972,6 +972,10 @@ Each of these is genuinely optional; the defaults are fine.
   **off by default, experimental**; `amdgpu.bc250_huge_fault=1` maps GEM buffers
   to the CPU with 2 MiB pages where it can, which cut page walks and frame time
   in a CPU-bound KytyPS5-Native title.
+- **[Compute ring with tunnelling](docs/PATCHES.md#kytyps5-a-compute-ring-with-tunnelling-0052)**
+  (`bc250-compute-tunnel-ring.patch`) — **off by default, experimental**, not run on a board yet;
+  `amdgpu.bc250_tunnel_ring=1` keeps one compute ring apart whose work goes ahead of graphics, for
+  programs that ask for it. Nothing asks yet, and any program may, so it can hold up graphics.
 
 ## Call for testers: a free VRAM carve-out for the screen (`bc250_dynamic_uma`)
 
